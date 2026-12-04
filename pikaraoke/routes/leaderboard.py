@@ -18,7 +18,7 @@ ALL_TIME_MIN_SONGS = 3
 
 @leaderboard_bp.route("/leaderboard")
 @public
-def leaderboard():
+def leaderboard() -> str:
     """Singers ranked by their singing scores, tonight and all time."""
     k = get_karaoke_instance()
     session = k.play_history.get_current_session()

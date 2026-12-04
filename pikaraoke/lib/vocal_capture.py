@@ -42,10 +42,7 @@ class VocalCapture:
         return self._process is not None
 
     def start(self, device: str | None) -> bool:
-        """Start recording, unless already recording this performance.
-
-        A transpose or restart replays the stream but continues the performance,
-        so a second start keeps the recording that is running.
+        """Start recording, unless a recording is already running.
 
         Args:
             device: PipeWire source name; None records the default source.

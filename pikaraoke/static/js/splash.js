@@ -135,7 +135,12 @@ const endSong = async (reason = null, showScore = false) => {
   // the server must be told which song ended, not which one is current by then.
   const endedPlaybackId = currentPlaybackId;
   currentPlaybackId = null;
-  if (showScore && !PikaraokeConfig.disableScore) {
+  if (showScore && PikaraokeConfig.disableScore) {
+    // No score screen, but the performance still counts for the leaderboard.
+    // Not awaited: the server pins the play down before anything can yield, so
+    // the end_song below cannot move the score onto another song.
+    requestRealScore(endedPlaybackId);
+  } else if (showScore) {
     await startScore(withBasePath("/static/"), requestRealScore(endedPlaybackId));
   }
   // A song that started during the score screen has loaded itself into the

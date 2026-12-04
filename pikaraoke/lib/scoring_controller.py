@@ -3,8 +3,9 @@
 import logging
 import subprocess
 import wave
+import zipfile
 from collections import deque
-from typing import Callable
+from typing import Any, Callable
 
 import gevent
 
@@ -19,7 +20,7 @@ from pikaraoke.lib.vocal_scorer import decode_mono, detect_key, score_recording
 _KEY_SAMPLE_RATE = 16000
 
 
-def _in_thread(func: Callable, args: tuple):
+def _in_thread(func: Callable, args: tuple) -> Any:
     """Run CPU-bound numpy work on a real thread, so the gevent loop keeps serving."""
     return gevent.get_hub().threadpool.apply(func, args)
 
@@ -81,16 +82,21 @@ class ScoringController:
         if file_path:
             self._queue_key_detection(file_path)
 
-    def _on_song_ended(self, reason: str | None = None) -> None:
-        # A transpose or restart replays the same performance: keep recording.
-        if reason in ("transpose", "restart"):
-            return
-        # Still recording means nothing asked for a score (a skip): throw it away.
+    def _on_song_ended(self, _reason: str | None = None) -> None:
+        # Still recording means nothing asked for a score, so throw it away. That
+        # includes a transpose or restart: both replay the song from the top, so
+        # what was sung so far was an abandoned attempt, in what may now be the
+        # wrong key. The replay's playback_started begins a fresh recording.
         self._capture.discard()
 
     def _on_song_queued(self, song_path: str) -> None:
         if self.enabled:
             self._queue_key_detection(song_path)
+
+    def shutdown(self) -> None:
+        """Stop and delete any recording in progress, so pw-record does not
+        outlive PiKaraoke and keep the microphones open."""
+        self._capture.discard()
 
     def finish(self) -> dict | None:
         """Stop recording the current song, score it and store the score.
@@ -98,10 +104,14 @@ class ScoringController:
         Returns the score for the score screen, or None when there is nothing to
         score (scoring off, recording failed) so the screen can say so.
         """
+        # Pin down whose performance this is before anything that yields: the
+        # recorder's stop and the scoring thread give a skip, or the next song,
+        # the chance to move the now-playing state and the current play on.
+        play_id = self._history.current_play_id
+        file_path, singer, semitones = self._get_now_playing()
         path = self._capture.stop()
         if path is None:
             return None
-        file_path, singer, semitones = self._get_now_playing()
         song_id = self._db.get_song_identity(file_path)[0] if file_path else None
         key = self._scores.get_song_key(song_id) if song_id else None
         try:
@@ -112,7 +122,6 @@ class ScoringController:
         finally:
             remove_recording(path)
 
-        play_id = self._history.current_play_id
         previous_best = None
         if play_id is not None:
             self._scores.save(play_id, result)
@@ -161,10 +170,25 @@ class ScoringController:
         try:
             # Decoding stays on the loop (a cooperative subprocess); only the
             # numpy analysis needs a thread.
-            samples = decode_mono(file_path, _KEY_SAMPLE_RATE)
+            samples = _decode_song_audio(file_path)
             key = self._run_in_thread(detect_key, (samples, _KEY_SAMPLE_RATE))
-        except (subprocess.CalledProcessError, OSError, ValueError) as e:
+        except (subprocess.CalledProcessError, OSError, ValueError, zipfile.BadZipFile) as e:
             logging.warning(f"Could not detect the key of {file_path}: {e}")
             return
         self._scores.set_song_key(song_id, key)
         logging.info(f"Detected key {key} for {file_path}")
+
+
+def _decode_song_audio(file_path: str) -> Any:
+    """A song's backing audio as mono samples, including a zipped CDG's mp3.
+
+    ffmpeg cannot open a zip, so the mp3 inside is read out and piped to it,
+    rather than extracted to disk the way playback's FileResolver does.
+    """
+    if not file_path.casefold().endswith(".zip"):
+        return decode_mono(file_path, _KEY_SAMPLE_RATE)
+    with zipfile.ZipFile(file_path) as archive:
+        mp3s = [name for name in archive.namelist() if name.casefold().endswith(".mp3")]
+        if not mp3s:
+            raise ValueError("no mp3 inside the zip")
+        return decode_mono("pipe:0", _KEY_SAMPLE_RATE, data=archive.read(mp3s[0]))

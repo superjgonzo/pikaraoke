@@ -211,6 +211,14 @@ describe("endSong", () => {
     expect(startScoreCalls).toEqual(["/static/"]);
   });
 
+  it("does not score a song that was skipped", async () => {
+    state().isMaster = true;
+    state().currentPlaybackId = "PB1";
+
+    await splash.endSong("skip");
+    expect(realScoreRequests).toEqual([]);
+  });
+
   it("asks the server to score the playback that just ended", async () => {
     state().isMaster = true;
     state().currentPlaybackId = "PB1";
@@ -227,6 +235,8 @@ describe("endSong", () => {
 
       await splash.endSong("complete", true);
       expect(startScoreCalls).toEqual([]);
+      // No screen, but the performance is still scored for the leaderboard.
+      expect(realScoreRequests).toEqual(["PB1"]);
     } finally {
       globalThis.PikaraokeConfig.disableScore = false;
     }

@@ -329,8 +329,15 @@ def detect_key(samples: np.ndarray, sample_rate: int) -> str:
     return best_key
 
 
-def decode_mono(path: str, sample_rate: int = _KEY_SAMPLE_RATE) -> np.ndarray:
-    """Decode any media file's audio to mono float samples with ffmpeg."""
+def decode_mono(
+    path: str, sample_rate: int = _KEY_SAMPLE_RATE, data: bytes | None = None
+) -> np.ndarray:
+    """Decode any media file's audio to mono float samples with ffmpeg.
+
+    Args:
+        path: The file, or "pipe:0" to decode `data` instead.
+        data: Encoded audio to feed ffmpeg on stdin, for audio not on disk.
+    """
     result = subprocess.run(
         [
             "ffmpeg",
@@ -347,6 +354,7 @@ def decode_mono(path: str, sample_rate: int = _KEY_SAMPLE_RATE) -> np.ndarray:
             "f32le",
             "-",
         ],
+        input=data,
         capture_output=True,
         check=True,
     )

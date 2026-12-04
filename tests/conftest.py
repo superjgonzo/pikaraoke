@@ -285,6 +285,8 @@ class MockKaraoke:
     def __init__(self, tmp_path):
         self.song_manager = MockSongManager()
         self.sound_manager = MockSoundManager()
+        # stop() releases the recorder through this; nothing here records.
+        self.scoring = MagicMock()
         self.db = KaraokeDatabase(str(tmp_path / "test.db"))
         self._keep_awake = MockKeepAwake()
         self._socketio = None

@@ -4,6 +4,7 @@ import os
 import signal
 import subprocess
 import wave
+import zipfile
 from unittest.mock import MagicMock
 
 import numpy as np
@@ -214,12 +215,18 @@ class TestScoringController:
         events.emit("playback_started")
         assert recorder.commands[0][7:9] == ["--target", "alsa_input.usb-Notepad"]
 
-    def test_transpose_keeps_recording(self, controller, events, recorder, capture):
+    def test_transpose_starts_a_fresh_recording(
+        self, controller, events, recorder, capture, tmp_path
+    ):
+        """A transpose replays the song from the top in a new key, so what was
+        sung before it is an abandoned attempt that must not be judged."""
         events.emit("playback_started")
+        abandoned = recorder.commands[0][-1]
         events.emit("song_ended", "transpose")
         events.emit("playback_started")
         assert capture.is_recording
-        assert len(recorder.commands) == 1
+        assert len(recorder.commands) == 2
+        assert not os.path.exists(abandoned)
 
     def test_skip_discards_the_recording(self, controller, events, capture, tmp_path):
         events.emit("playback_started")
@@ -249,6 +256,46 @@ class TestScoringController:
         scores.set_song_key(song_id, "C")
         assert controller.finish()["personal_best"] is True
 
+    def test_score_stays_with_its_play_when_the_song_moves_on(
+        self, db, scores, history, preferences, events, capture, now_playing, monkeypatch
+    ):
+        """A skip landing while the scorer runs must neither lose the score nor
+        hand it to whoever is up next."""
+        monkeypatch.setattr(VocalCapture, "available", staticmethod(lambda: True))
+
+        def skip_mid_scoring(func, args):
+            events.emit("song_ended", "skip")
+            now_playing.update(file=None, user="Ben", semitones=5)
+            return func(*args)
+
+        controller = ScoringController(
+            db=db,
+            scores=scores,
+            history=history,
+            preferences=preferences,
+            events=events,
+            capture=capture,
+            get_now_playing=lambda: (
+                now_playing["file"],
+                now_playing["user"],
+                now_playing["semitones"],
+            ),
+            run_in_thread=skip_mid_scoring,
+            spawn=lambda func: func(),
+        )
+        start_performance(events, history, db)
+        play_id = history.current_play_id
+
+        assert controller.finish()["total"] is not None
+        assert history.current_play_id is None
+        assert scores.get(play_id)["total"] is not None
+
+    def test_shutdown_stops_and_deletes_the_recording(self, controller, events, capture, tmp_path):
+        events.emit("playback_started")
+        controller.shutdown()
+        assert not capture.is_recording
+        assert os.listdir(tmp_path / "recordings") == []
+
     def test_unreadable_recording_scores_nothing(self, controller, events, capture, monkeypatch):
         events.emit("playback_started")
         monkeypatch.setattr(
@@ -273,6 +320,24 @@ class TestKeyDetection:
         monkeypatch.setattr("pikaraoke.lib.scoring_controller.decode_mono", decode)
         events.emit("song_queued", SONG)
         decode.assert_not_called()
+
+    def test_zipped_cdg_is_decoded_from_the_mp3_inside(
+        self, db, scores, controller, events, monkeypatch, tmp_path
+    ):
+        archive = tmp_path / "Song---bbbbbbbbbbb.zip"
+        with zipfile.ZipFile(archive, "w") as z:
+            z.writestr("Song.cdg", b"graphics")
+            z.writestr("Song.mp3", b"mp3 bytes")
+        db.insert_songs([{"file_path": str(archive), "youtube_id": None, "format": "zip"}])
+        decode = MagicMock(return_value=np.zeros(1))
+        monkeypatch.setattr("pikaraoke.lib.scoring_controller.decode_mono", decode)
+        monkeypatch.setattr("pikaraoke.lib.scoring_controller.detect_key", lambda s, r: "D")
+
+        events.emit("song_queued", str(archive))
+
+        assert decode.call_args.args[0] == "pipe:0"
+        assert decode.call_args.kwargs["data"] == b"mp3 bytes"
+        assert scores.get_song_key(db.get_song_identity(str(archive))[0]) == "D"
 
     def test_undecodable_song_is_skipped(self, controller, events, db, scores, monkeypatch):
         monkeypatch.setattr(

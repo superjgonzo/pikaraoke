@@ -798,6 +798,7 @@ class Karaoke:
     def stop(self) -> None:
         """Stop the karaoke run loop."""
         self.sound_manager.stop()
+        self.scoring.shutdown()
         self._keep_awake.stop()
         self.running = False
 
