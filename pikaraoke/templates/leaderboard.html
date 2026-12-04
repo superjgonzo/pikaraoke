@@ -1,0 +1,61 @@
+{% extends 'base.html' %}
+
+{# Both boards rank singers the same way, so they share a table. #}
+{% macro board(rows) %}
+<table class="table is-striped is-fullwidth leaderboard-table">
+	<thead>
+		<tr>
+			{# MSG: Leaderboard column header for a singer's position. #}
+			<th>{% trans %}Rank{% endtrans %}</th>
+			{# MSG: Leaderboard column header for the singer. #}
+			<th>{% trans %}Singer{% endtrans %}</th>
+			{# MSG: Leaderboard column header for the average of a singer's five best scores, which is what they are ranked by. #}
+			<th class="has-text-right">{% trans %}Top 5 avg{% endtrans %}</th>
+			{# MSG: Leaderboard column header for a singer's single best score. #}
+			<th class="has-text-right">{% trans %}Best{% endtrans %}</th>
+			{# MSG: Leaderboard column header for how many scored songs a singer has sung. #}
+			<th class="has-text-right">{% trans %}Songs{% endtrans %}</th>
+		</tr>
+	</thead>
+	<tbody>
+		{% for row in rows %}
+		<tr>
+			<td>{{ loop.index }}</td>
+			<td>{{ row.singer }}</td>
+			<td class="has-text-right has-text-weight-bold">{{ row.top5_avg }}</td>
+			<td class="has-text-right">{{ row.best }}</td>
+			<td class="has-text-right">{{ row.songs }}</td>
+		</tr>
+		{% endfor %}
+	</tbody>
+</table>
+{% endmacro %}
+
+{% block content %}
+
+{% if not scoring_enabled %}
+<div class="notification is-info is-light">
+	{# MSG: Shown on the leaderboard when singing scores are switched off. #}
+	{% trans %}Singing scores are off. Turn them on in Settings to fill this board.{% endtrans %}
+</div>
+{% endif %}
+
+{# MSG: Heading for the leaderboard of the current session. #}
+<h2>{% trans %}Tonight{% endtrans %}</h2>
+{% if tonight %}
+{{ board(tonight) }}
+{% else %}
+{# MSG: Shown when nobody has a singing score in the current session yet. #}
+<p class="mb-5">{% trans %}No scores yet tonight. Sing a song all the way through to get on the board!{% endtrans %}</p>
+{% endif %}
+
+{# MSG: Heading for the all-time leaderboard. #}
+<h2>{% trans %}All time{% endtrans %}</h2>
+{% if all_time %}
+{{ board(all_time) }}
+{% else %}
+{# MSG: Shown when nobody qualifies for the all-time leaderboard yet; the number is how many scored songs it takes. #}
+<p>{% trans count=all_time_min_songs %}Sing {{ count }} scored songs to join the all-time board.{% endtrans %}</p>
+{% endif %}
+
+{% endblock %}

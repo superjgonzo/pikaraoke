@@ -14,6 +14,7 @@ from pikaraoke.routes.files import files_bp
 from pikaraoke.routes.home import home_bp
 from pikaraoke.routes.images import images_bp
 from pikaraoke.routes.info import info_bp
+from pikaraoke.routes.leaderboard import leaderboard_bp
 from pikaraoke.routes.library_api import library_bp
 from pikaraoke.routes.metadata_api import metadata_bp
 from pikaraoke.routes.now_playing import nowplaying_bp
@@ -55,6 +56,7 @@ INTERNAL_BLUEPRINTS = [
     queue_bp,
     search_bp,
     sessions_bp,
+    leaderboard_bp,
     files_bp,
     images_bp,
     stream_bp,

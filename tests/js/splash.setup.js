@@ -48,6 +48,7 @@ export const socketStub = makeSocketStub();
 
 // Call records for the stubs the tests assert on.
 export const startScoreCalls = [];
+export const realScoreRequests = [];
 export const screensaverCalls = { start: 0, stop: 0 };
 export const octopusInstances = [];
 
@@ -232,6 +233,10 @@ beforeAll(async () => {
   window.startScore = async (staticPath) => {
     startScoreCalls.push(staticPath);
   };
+  window.requestRealScore = (playbackId) => {
+    realScoreRequests.push(playbackId);
+    return Promise.resolve(undefined);
+  };
   window.startScreensaver = () => {
     screensaverCalls.start += 1;
   };
@@ -365,6 +370,7 @@ beforeEach(() => {
   // resume delay) now that the state says nothing may play.
   socketStub.emitted = [];
   startScoreCalls.length = 0;
+  realScoreRequests.length = 0;
   screensaverCalls.start = 0;
   screensaverCalls.stop = 0;
   octopusInstances.length = 0;

@@ -30,6 +30,7 @@ _BASE_TEMPLATE_ENDPOINTS = [
     ("/info", "info.info"),
     ("/settings", "settings.settings"),
     ("/rankings", "sessions.rankings"),
+    ("/leaderboard", "leaderboard.leaderboard"),
     ("/history", "sessions.history"),
     ("/sessions", "sessions.sessions"),
     ("/singers", "singers.singers"),

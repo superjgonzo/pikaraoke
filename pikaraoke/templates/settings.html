@@ -632,6 +632,17 @@
 					<span>{# MSG: Checkbox label which enable/disables the Score Screen #} {% trans %}Disable the score screen after each song{% endtrans %}</span>
 					<input id="pref-score" type="checkbox" class="user-preference-checkbox switch ml-4 mr-0" data-pref="disable_score" {% if disable_score == True %}checked{% endif %}>
 				</label>
+				{% if scoring_available %}
+				<label class="panel-block px-5 py-3 is-justify-content-space-between">
+					<span>
+						{# MSG: Checkbox label which turns on real singing scores from the microphones #}
+						{% trans %}Score singing from the microphones{% endtrans %}
+						{# MSG: Help text under the singing scores checkbox #}
+						<span class="is-block is-size-7 has-text-grey-light">{% trans %}Records the default audio input during each song. Works best with a mixer sending each mic on its own channel.{% endtrans %}</span>
+					</span>
+					<input id="pref-enable-scoring" type="checkbox" class="user-preference-checkbox switch ml-4 mr-0" data-pref="enable_scoring" {% if enable_scoring == True %}checked{% endif %}>
+				</label>
+				{% endif %}
 				<div class="panel-block is-block p-5">
 					{# MSG: Help text explaining how to add phrases #}
 					<p class="is-size-7 has-text-grey-light mt-1">{% trans %}Add one phrase per line in each box and hit save.{% endtrans %}</p>

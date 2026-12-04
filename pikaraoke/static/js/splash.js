@@ -136,7 +136,7 @@ const endSong = async (reason = null, showScore = false) => {
   const endedPlaybackId = currentPlaybackId;
   currentPlaybackId = null;
   if (showScore && !PikaraokeConfig.disableScore) {
-    await startScore(withBasePath("/static/"));
+    await startScore(withBasePath("/static/"), requestRealScore(endedPlaybackId));
   }
   // A song that started during the score screen has loaded itself into the
   // player already; tearing down now would leave the screen black.

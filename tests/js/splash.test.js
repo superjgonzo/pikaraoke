@@ -13,6 +13,7 @@ import {
   splash,
   socketStub,
   startScoreCalls,
+  realScoreRequests,
   octopusInstances,
   getVideoElement,
   getVideoFake,
@@ -208,6 +209,14 @@ describe("endSong", () => {
 
     await splash.endSong("complete", true);
     expect(startScoreCalls).toEqual(["/static/"]);
+  });
+
+  it("asks the server to score the playback that just ended", async () => {
+    state().isMaster = true;
+    state().currentPlaybackId = "PB1";
+
+    await splash.endSong("complete", true);
+    expect(realScoreRequests).toEqual(["PB1"]);
   });
 
   it("skips the score screen when the preference disables it", async () => {

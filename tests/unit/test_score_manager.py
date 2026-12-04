@@ -1,0 +1,160 @@
+"""Unit tests for ScoreManager."""
+
+import pytest
+
+from pikaraoke.lib.events import EventSystem
+from pikaraoke.lib.karaoke_database import KaraokeDatabase
+from pikaraoke.lib.play_history_manager import PlayHistoryManager
+from pikaraoke.lib.score_manager import ScoreManager
+from pikaraoke.lib.singer_manager import SingerManager
+from pikaraoke.lib.vocal_scorer import SCORER_VERSION, PerformanceScore
+
+
+@pytest.fixture
+def db(tmp_path):
+    d = KaraokeDatabase(str(tmp_path / "test.db"))
+    yield d
+    d.close()
+
+
+@pytest.fixture
+def events():
+    return EventSystem()
+
+
+@pytest.fixture
+def singers(db, events):
+    return SingerManager(db, events, lambda p: p)
+
+
+@pytest.fixture
+def history(db, events, singers):
+    return PlayHistoryManager(db=db, events=events, singers=singers)
+
+
+@pytest.fixture
+def scores(db, history):
+    # history first: it owns the plays table the scores reference.
+    return ScoreManager(db)
+
+
+@pytest.fixture
+def song_id(db):
+    db.insert_songs([{"file_path": "/songs/a.mp4", "youtube_id": "aaaaaaaaaaa", "format": "mp4"}])
+    return db.get_song_identity("/songs/a.mp4")[0]
+
+
+def result(total: int | None, channel: str = "left") -> PerformanceScore:
+    return PerformanceScore(total, 80, 70, 90, 60.0, channel)
+
+
+@pytest.fixture
+def perform(history, events, scores, song_id):
+    """Sing a song and score it; returns the play id."""
+
+    def _perform(singer: str, total: int | None, reason: str = "complete") -> int:
+        history.record_play(song_id, "aaaaaaaaaaa", singer, "Song A")
+        play_id = history.db.query("SELECT MAX(id) AS id FROM plays")[0]["id"]
+        scores.save(play_id, result(total))
+        events.emit("song_ended", reason)
+        return play_id
+
+    return _perform
+
+
+class TestStorage:
+    def test_save_and_get(self, perform, scores):
+        play_id = perform("Ana", 87)
+        stored = scores.get(play_id)
+        assert stored["total"] == 87
+        assert stored["mic_channel"] == "left"
+        assert stored["scorer_version"] == SCORER_VERSION
+
+    def test_unscored_play_has_no_score(self, scores):
+        assert scores.get(12345) is None
+
+    def test_rescoring_replaces(self, perform, scores):
+        play_id = perform("Ana", 50)
+        scores.save(play_id, result(75))
+        assert scores.get(play_id)["total"] == 75
+
+    def test_deleting_a_play_deletes_its_score(self, perform, scores, history):
+        play_id = perform("Ana", 87)
+        history.delete_play(play_id)
+        assert scores.get(play_id) is None
+
+    def test_table_survives_reopening_the_database(self, tmp_path, events):
+        path = str(tmp_path / "reopen.db")
+        first = KaraokeDatabase(path)
+        ScoreManager(first)
+        first.close()
+        again = KaraokeDatabase(path)
+        ScoreManager(again)  # CREATE IF NOT EXISTS: no error on an existing table
+        again.close()
+
+
+class TestSongKey:
+    def test_unknown_until_set(self, scores, song_id):
+        assert scores.get_song_key(song_id) is None
+        scores.set_song_key(song_id, "F#m")
+        assert scores.get_song_key(song_id) == "F#m"
+
+
+class TestLeaderboard:
+    def test_ranks_by_top_five_average(self, perform, scores):
+        for total in (90, 90, 90):
+            perform("Ana", total)
+        for total in (99, 60, 60):
+            perform("Ben", total)
+        board = scores.get_leaderboard()
+        assert [row["singer"] for row in board] == ["Ana", "Ben"]
+        assert board[0] == {"singer": "Ana", "top5_avg": 90.0, "best": 90, "songs": 3}
+        assert board[1]["best"] == 99
+
+    def test_only_the_five_best_count_toward_the_average(self, perform, scores):
+        for total in (80, 80, 80, 80, 80, 10):
+            perform("Ana", total)
+        row = scores.get_leaderboard()[0]
+        assert row["top5_avg"] == 80.0
+        assert row["songs"] == 6
+
+    def test_skipped_and_unjudged_songs_do_not_count(self, perform, scores):
+        perform("Ana", 95, reason="skip")
+        perform("Ana", None)
+        assert scores.get_leaderboard() == []
+
+    def test_min_songs_hides_one_hit_wonders(self, perform, scores):
+        perform("Ana", 99)
+        assert scores.get_leaderboard(min_songs=3) == []
+
+    def test_session_filter(self, perform, scores, history):
+        perform("Ana", 90)
+        tonight = history.start_session("Tonight")
+        perform("Ben", 70)
+        assert [r["singer"] for r in scores.get_leaderboard(session_uuid=tonight)] == ["Ben"]
+
+    def test_merged_singers_rank_as_one(self, perform, scores, singers):
+        perform("Ana", 90)
+        perform("Annie", 70)
+        singers.merge("Annie", "Ana")
+        assert scores.get_leaderboard() == [
+            {"singer": "Ana", "top5_avg": 80.0, "best": 90, "songs": 2}
+        ]
+
+
+class TestSongLeaderboardAndBests:
+    def test_song_leaderboard(self, perform, scores, song_id):
+        perform("Ana", 70)
+        perform("Ben", 95)
+        perform("Cy", 80, reason="skip")
+        board = scores.get_song_leaderboard(song_id)
+        assert [(r["singer"], r["total"]) for r in board] == [("Ben", 95), ("Ana", 70)]
+
+    def test_personal_best_excludes_the_play_just_scored(self, perform, scores):
+        perform("Ana", 80)
+        latest = perform("Ana", 90)
+        assert scores.get_personal_best("Ana") == 90
+        assert scores.get_personal_best("ana", exclude_play_id=latest) == 80
+
+    def test_no_personal_best_yet(self, scores):
+        assert scores.get_personal_best("Nobody") is None

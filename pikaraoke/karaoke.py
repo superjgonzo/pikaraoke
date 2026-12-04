@@ -35,10 +35,13 @@ from pikaraoke.lib.play_history_manager import PlayHistoryManager
 from pikaraoke.lib.playback_controller import PlaybackController
 from pikaraoke.lib.preference_manager import PreferenceManager
 from pikaraoke.lib.queue_manager import PLACEHOLDER_SINGERS, QueueManager
+from pikaraoke.lib.score_manager import ScoreManager
+from pikaraoke.lib.scoring_controller import ScoringController
 from pikaraoke.lib.singer_manager import SingerManager, normalize_name
 from pikaraoke.lib.song_manager import SongManager
 from pikaraoke.lib.sound_manager import SoundManager
 from pikaraoke.lib.url_prefix import append_base_path_to_url
+from pikaraoke.lib.vocal_capture import VocalCapture
 from pikaraoke.lib.youtube_dl import get_youtubedl_version, upgrade_youtubedl
 from pikaraoke.version import __version__ as VERSION
 
@@ -317,6 +320,23 @@ class Karaoke:
         # Play history recording and reporting (subscribes to song_ended itself)
         self.play_history = PlayHistoryManager(
             db=self.db, events=self.events, singers=self.singer_manager
+        )
+
+        # Singing scores: records each performance and judges it for the score
+        # screen. Off unless enable_scoring is set (subscribes itself).
+        self.scores = ScoreManager(self.db)
+        self.scoring = ScoringController(
+            db=self.db,
+            scores=self.scores,
+            history=self.play_history,
+            preferences=self.preferences,
+            events=self.events,
+            capture=VocalCapture(os.path.join(get_data_directory(), "recordings")),
+            get_now_playing=lambda: (
+                self.playback_controller.now_playing_filename,
+                self.playback_controller.now_playing_user,
+                self.playback_controller.now_playing_transpose,
+            ),
         )
 
         # Fills songs.duration as songs are played and queued (subscribes itself).

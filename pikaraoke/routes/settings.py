@@ -14,6 +14,7 @@ from pikaraoke.lib.current_app import (
     is_admin,
 )
 from pikaraoke.lib.get_platform import is_linux, is_running_in_docker
+from pikaraoke.lib.vocal_capture import VocalCapture
 
 _ = flask_babel.gettext
 
@@ -42,6 +43,8 @@ def settings():
         disable_bg_music=k.disable_bg_music,
         disable_bg_video=k.disable_bg_video,
         disable_score=k.disable_score,
+        enable_scoring=k.enable_scoring,
+        scoring_available=VocalCapture.available(),
         hide_notifications=k.hide_notifications,
         show_splash_clock=k.show_splash_clock,
         hide_url=k.hide_url,
