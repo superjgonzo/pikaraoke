@@ -5,9 +5,9 @@ import pytest
 from pikaraoke.lib.events import EventSystem
 from pikaraoke.lib.karaoke_database import KaraokeDatabase
 from pikaraoke.lib.play_history_manager import PlayHistoryManager
-from pikaraoke.lib.score_manager import ScoreManager
 from pikaraoke.lib.singer_manager import SingerManager
-from pikaraoke.lib.vocal_scorer import SCORER_VERSION, PerformanceScore
+from pikaraoke.lib.singing_scores.judging import SCORER_VERSION, PerformanceScore
+from pikaraoke.lib.singing_scores.storage import ScoreManager
 
 
 @pytest.fixture

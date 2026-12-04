@@ -5,29 +5,42 @@ import wave
 import numpy as np
 import pytest
 
-from pikaraoke.lib import vocal_scorer as vs
+from pikaraoke.lib.singing_scores.judging import judge_pitch_track, score_recording
+from pikaraoke.lib.singing_scores.keys import detect_key, parse_key
+from pikaraoke.lib.singing_scores.pitch import find_notes, track_pitch
 
 SR = 16000
 C_MAJOR_RUN = [60, 62, 64, 65, 67, 69, 71, 72]
 
 
-def tone(midi: float, seconds: float, cents: float = 0.0) -> np.ndarray:
-    """A voice-like tone: a fundamental plus falling harmonics."""
-    t = np.arange(int(seconds * SR)) / SR
-    f0 = 440 * 2 ** ((midi - 69 + cents / 100) / 12)
-    return sum(0.2 / k * np.sin(2 * np.pi * k * f0 * t) for k in range(1, 6)).astype(np.float32)
+def tone(midi_note: float, seconds: float, cents_sharp: float = 0.0) -> np.ndarray:
+    """A voice-like sung note: the note's frequency plus quieter overtones
+    (at 2x, 3x, 4x and 5x the frequency), as a real voice has."""
+    times = np.arange(int(seconds * SR)) / SR
+    frequency = 440 * 2 ** ((midi_note - 69 + cents_sharp / 100) / 12)
+    overtones = [
+        0.2 / multiple * np.sin(2 * np.pi * multiple * frequency * times)
+        for multiple in range(1, 6)
+    ]
+    return sum(overtones).astype(np.float32)
 
 
-def melody(pitches: list[int], count: int, cents: list[float] | None = None) -> np.ndarray:
-    """count half-second notes cycling through pitches."""
-    return np.concatenate(
-        [tone(pitches[i % len(pitches)], 0.5, cents[i] if cents else 0.0) for i in range(count)]
-    )
+def melody(notes: list[int], count: int, cents_sharp: list[float] | None = None) -> np.ndarray:
+    """`count` half-second notes, cycling through `notes`. cents_sharp, if
+    given, detunes each note in turn."""
+    sung = []
+    for i in range(count):
+        note = notes[i % len(notes)]
+        detune = cents_sharp[i] if cents_sharp else 0.0
+        sung.append(tone(note, 0.5, detune))
+    return np.concatenate(sung)
 
 
-def score(signal: np.ndarray, key: str | None = "C", semitones: int = 0, duration=None):
-    pitch = vs.track_pitch(signal, SR)
-    return vs.score_pitch_track(pitch, duration or len(signal) / SR, key, semitones, "left")
+def score(audio: np.ndarray, key: str | None = "C", transpose: int = 0, seconds=None):
+    """Score some synthetic singing, as if sung into the left mic."""
+    pitch = track_pitch(audio, SR)
+    recording_seconds = seconds or len(audio) / SR
+    return judge_pitch_track(pitch, recording_seconds, key, transpose, "left")
 
 
 def write_wav(path, left: np.ndarray, right: np.ndarray) -> str:
@@ -43,28 +56,28 @@ def write_wav(path, left: np.ndarray, right: np.ndarray) -> str:
 class TestTrackPitch:
     @pytest.mark.parametrize("midi", [45, 57, 69, 81])
     def test_finds_pitch_across_vocal_range(self, midi):
-        pitch = vs.track_pitch(tone(midi, 1.0), SR)
+        pitch = track_pitch(tone(midi, 1.0), SR)
         assert np.nanmedian(pitch) == pytest.approx(midi, abs=0.1)
 
     def test_silence_is_unvoiced(self):
-        pitch = vs.track_pitch(np.zeros(SR, dtype=np.float32), SR)
+        pitch = track_pitch(np.zeros(SR, dtype=np.float32), SR)
         assert np.isnan(pitch).all()
 
     def test_receiver_hiss_is_unvoiced(self):
         hiss = 0.001 * np.random.default_rng(0).standard_normal(SR).astype(np.float32)
-        assert np.isnan(vs.track_pitch(hiss, SR)).all()
+        assert np.isnan(track_pitch(hiss, SR)).all()
 
 
 class TestFindNotes:
     def test_splits_a_melody_into_its_notes(self):
-        notes = vs.find_notes(vs.track_pitch(melody(C_MAJOR_RUN, 8), SR))
+        notes = find_notes(track_pitch(melody(C_MAJOR_RUN, 8), SR))
         assert [round(n.pitch) for n in notes] == C_MAJOR_RUN
 
     def test_ignores_blips_shorter_than_a_note(self):
-        assert not vs.find_notes(vs.track_pitch(tone(69, 0.08), SR))
+        assert not find_notes(track_pitch(tone(69, 0.08), SR))
 
 
-class TestScorePitchTrack:
+class TestJudgePitchTrack:
     def test_in_tune_in_key_singing_scores_full_marks(self):
         result = score(melody(C_MAJOR_RUN, 60))
         assert (result.total, result.in_key, result.intonation) == (100, 100, 100)
@@ -86,8 +99,8 @@ class TestScorePitchTrack:
 
     def test_transpose_moves_the_key(self):
         d_major_run = [p + 2 for p in C_MAJOR_RUN]
-        assert score(melody(d_major_run, 60), key="C", semitones=2).in_key == 100
-        assert score(melody(d_major_run, 60), key="C", semitones=0).in_key < 100
+        assert score(melody(d_major_run, 60), key="C", transpose=2).in_key == 100
+        assert score(melody(d_major_run, 60), key="C", transpose=0).in_key < 100
 
     def test_unknown_key_scores_without_in_key(self):
         result = score(melody(C_MAJOR_RUN, 60), key=None)
@@ -95,23 +108,21 @@ class TestScorePitchTrack:
         assert result.total == 100
 
     def test_too_little_singing_gives_no_total(self):
-        result = score(melody(C_MAJOR_RUN, 20), duration=200)
+        result = score(melody(C_MAJOR_RUN, 20), seconds=200)
         assert result.total is None
         assert result.grade is None
 
     def test_participation_scales_with_time_sung(self):
         # 30 s sung in a 200 s song: 15% of the 45% that earns full marks.
-        assert score(melody(C_MAJOR_RUN, 60), duration=200).participation == pytest.approx(
-            33, abs=2
-        )
+        assert score(melody(C_MAJOR_RUN, 60), seconds=200).participation == pytest.approx(33, abs=2)
 
 
 class TestScoreRecording:
     def test_scores_the_busier_mic(self, tmp_path):
         sung = melody(C_MAJOR_RUN, 60)
         idle = np.zeros_like(sung)
-        assert vs.score_recording(write_wav(tmp_path / "r.wav", sung, idle), "C").channel == "left"
-        assert vs.score_recording(write_wav(tmp_path / "l.wav", idle, sung), "C").channel == "right"
+        assert score_recording(write_wav(tmp_path / "r.wav", sung, idle), "C").channel == "left"
+        assert score_recording(write_wav(tmp_path / "l.wav", idle, sung), "C").channel == "right"
 
 
 class TestKeys:
@@ -119,11 +130,11 @@ class TestKeys:
         "key, expected", [("A", (9, False)), ("F#m", (6, True)), ("Bb", (10, False))]
     )
     def test_parse_key(self, key, expected):
-        assert vs.parse_key(key) == expected
+        assert parse_key(key) == expected
 
     def test_parse_key_rejects_nonsense(self):
         with pytest.raises(ValueError):
-            vs.parse_key("H")
+            parse_key("H")
 
     @pytest.mark.parametrize(
         "chords, expected",
@@ -136,4 +147,4 @@ class TestKeys:
     )
     def test_detect_key_of_a_chord_progression(self, chords, expected):
         audio = np.concatenate([sum(tone(n, 2.0) for n in chord) for chord in chords] * 4)
-        assert vs.detect_key(audio, SR) == expected
+        assert detect_key(audio, SR) == expected

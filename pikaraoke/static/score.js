@@ -79,14 +79,19 @@ function requestRealScore(playbackId) {
   });
 }
 
-// What the screen shows once the drum roll ends: the real score when there is
-// one, a random one when scoring is off, a dash when a song went unjudged.
+// What the screen shows once the drum roll ends, in one of three cases:
+//   - scoring is off (undefined): a random score, as PiKaraoke always did
+//   - nothing to judge (null, or no total): "--" and a nudge to sing more
+//   - a real score: that score, with a cheer if it is a personal best
 function resolveScoreDisplay(realScore) {
-  if (realScore === undefined) {
+  const scoringIsOff = realScore === undefined;
+  const nothingToJudge = realScore === null || realScore?.total === null;
+
+  if (scoringIsOff) {
     const value = getScoreValue();
     return { value, text: String(value).padStart(2, "0"), ...getScoreData(value) };
   }
-  if (realScore === null || realScore.total === null) {
+  if (nothingToJudge) {
     return {
       value: null,
       text: "--",
@@ -103,11 +108,12 @@ function resolveScoreDisplay(realScore) {
 }
 
 async function startScore(staticPath, realScorePromise = Promise.resolve(undefined)) {
+  // Filled in when the server replies, which may be mid drum roll.
   let realScore;
-  let realScoreReady = false;
+  let realScoreArrived = false;
   realScorePromise.then((score) => {
     realScore = score;
-    realScoreReady = true;
+    realScoreArrived = true;
   });
 
   try {
@@ -135,19 +141,20 @@ async function startScore(staticPath, realScorePromise = Promise.resolve(undefin
   drums.play();
   const drumDuration = 4100;
 
-  await rotateScore(scoreTextElement, drumDuration, () => realScoreReady);
-  const shown = resolveScoreDisplay(realScore);
-  if (shown.value === null) {
-    scoreTextElement.text(shown.text);
-    scoreReviewElement.text(shown.review);
+  await rotateScore(scoreTextElement, drumDuration, () => realScoreArrived);
+  const finalScore = resolveScoreDisplay(realScore);
+  if (finalScore.value === null) {
+    // No score: show the dash and the nudge for a few seconds, no applause.
+    scoreTextElement.text(finalScore.text);
+    scoreReviewElement.text(finalScore.review);
     await new Promise((resolve) => setTimeout(resolve, 3000));
   } else {
     await showFinalScoreWithAudio(
       scoreTextElement,
-      shown.value,
+      finalScore.value,
       scoreReviewElement,
-      shown,
-      applause[shown.applause]
+      finalScore,
+      applause[finalScore.applause]
     );
   }
   scoreReviewElement.text("");

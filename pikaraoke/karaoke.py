@@ -35,13 +35,13 @@ from pikaraoke.lib.play_history_manager import PlayHistoryManager
 from pikaraoke.lib.playback_controller import PlaybackController
 from pikaraoke.lib.preference_manager import PreferenceManager
 from pikaraoke.lib.queue_manager import PLACEHOLDER_SINGERS, QueueManager
-from pikaraoke.lib.score_manager import ScoreManager
-from pikaraoke.lib.scoring_controller import ScoringController
 from pikaraoke.lib.singer_manager import SingerManager, normalize_name
+from pikaraoke.lib.singing_scores.controller import ScoringController
+from pikaraoke.lib.singing_scores.recorder import MicRecorder
+from pikaraoke.lib.singing_scores.storage import ScoreManager
 from pikaraoke.lib.song_manager import SongManager
 from pikaraoke.lib.sound_manager import SoundManager
 from pikaraoke.lib.url_prefix import append_base_path_to_url
-from pikaraoke.lib.vocal_capture import VocalCapture
 from pikaraoke.lib.youtube_dl import get_youtubedl_version, upgrade_youtubedl
 from pikaraoke.version import __version__ as VERSION
 
@@ -331,7 +331,7 @@ class Karaoke:
             history=self.play_history,
             preferences=self.preferences,
             events=self.events,
-            capture=VocalCapture(os.path.join(get_data_directory(), "recordings")),
+            recorder=MicRecorder(os.path.join(get_data_directory(), "recordings")),
             get_now_playing=lambda: (
                 self.playback_controller.now_playing_filename,
                 self.playback_controller.now_playing_user,
