@@ -15,9 +15,12 @@ from pikaraoke.lib.karaoke_database import KaraokeDatabase
 from pikaraoke.lib.play_history_manager import PlayHistoryManager
 from pikaraoke.lib.preference_manager import PreferenceManager
 from pikaraoke.lib.singer_manager import SingerManager
-from pikaraoke.lib.singing_scores.controller import ScoringController
-from pikaraoke.lib.singing_scores.recorder import MicRecorder
+from pikaraoke.lib.singing_scores.controller import (
+    ScoringController,
+    _played_mp3_in_zip,
+)
 from pikaraoke.lib.singing_scores.judging import PerformanceScore
+from pikaraoke.lib.singing_scores.recorder import MicRecorder
 from pikaraoke.lib.singing_scores.storage import ScoreManager
 
 SR = 16000
@@ -347,6 +350,24 @@ class TestKeyDetection:
         assert decode.call_args.args[0] == "pipe:0"
         assert decode.call_args.kwargs["data"] == b"mp3 bytes"
         assert scores.get_song_key(db.get_song_identity(str(archive))[0]) == "D"
+
+    def test_zipped_cdg_uses_the_mp3_that_playback_plays(self):
+        """Playback only plays an mp3 with a same-named .cdg beside it, so an
+        extra mp3 in the zip (listed first here) must not be analysed instead."""
+        names = ["Bonus track.mp3", "Song.cdg", "Song.mp3", "extras/Other.mp3"]
+        assert _played_mp3_in_zip(names) == "Song.mp3"
+
+    @pytest.mark.parametrize(
+        "names",
+        [
+            ["Song.mp3", "Other.cdg"],  # no matching pair: playback fails too
+            ["A.mp3", "A.cdg", "B.mp3", "B.cdg"],  # two pairs: unclear which plays
+            ["folder/Song.mp3", "folder/Song.cdg"],  # playback only looks at the top
+        ],
+    )
+    def test_zipped_cdg_without_one_clear_track_gets_no_key(self, names):
+        with pytest.raises(ValueError):
+            _played_mp3_in_zip(names)
 
     def test_undecodable_song_is_skipped(self, controller, events, db, scores, monkeypatch):
         monkeypatch.setattr(

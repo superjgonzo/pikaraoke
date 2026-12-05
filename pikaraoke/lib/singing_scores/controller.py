@@ -19,6 +19,7 @@ affected.
 """
 
 import logging
+import os
 import subprocess
 import wave
 import zipfile
@@ -240,8 +241,35 @@ def _decode_song(song_file: str) -> np.ndarray:
         return decode_to_mono(song_file, KEY_SAMPLE_RATE)
 
     with zipfile.ZipFile(song_file) as archive:
-        mp3_files = [name for name in archive.namelist() if name.casefold().endswith(".mp3")]
-        if not mp3_files:
-            raise ValueError("no mp3 inside the zip")
-        mp3_bytes = archive.read(mp3_files[0])
+        mp3_name = _played_mp3_in_zip(archive.namelist())
+        mp3_bytes = archive.read(mp3_name)
     return decode_to_mono("pipe:0", KEY_SAMPLE_RATE, data=mp3_bytes)
+
+
+def _played_mp3_in_zip(names_in_zip: list[str]) -> str:
+    """The mp3 that playback plays from a zipped CDG song.
+
+    Playback (FileResolver) only plays an mp3 that sits at the top of the zip
+    next to a .cdg with the same name, like "Song.mp3" + "Song.cdg". So use the
+    same rule here, or the key could come from a different track than the one
+    the singer hears.
+
+    Raises:
+        ValueError: There is no such pair (playback can't play the song either),
+            or there are several (it's unclear which one plays). The key is
+            then left unknown, and the song is scored without it.
+    """
+    top_level = [name for name in names_in_zip if "/" not in name]
+    cdg_names = {os.path.splitext(name)[0] for name in top_level if _has_extension(name, ".cdg")}
+    playable_mp3s = [
+        name
+        for name in top_level
+        if _has_extension(name, ".mp3") and os.path.splitext(name)[0] in cdg_names
+    ]
+    if len(playable_mp3s) != 1:
+        raise ValueError(f"expected one .mp3 with a matching .cdg, found {len(playable_mp3s)}")
+    return playable_mp3s[0]
+
+
+def _has_extension(file_name: str, extension: str) -> bool:
+    return os.path.splitext(file_name)[1].casefold() == extension
