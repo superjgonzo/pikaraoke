@@ -75,6 +75,12 @@ def detect_key(samples: np.ndarray, sample_rate: int) -> str:
     then picks the key whose typical note usage looks most like that.
     """
     note_usage = _how_much_of_each_note(samples, sample_rate)
+    # With every note heard equally (silence, or no music in range) there is
+    # nothing to compare against: every key would match equally badly, and the
+    # answer would just be whichever key was checked first. Say so instead, so
+    # no wrong key is saved for the song.
+    if np.ptp(note_usage) == 0:
+        raise ValueError("No music to detect a key from")
     return _closest_key(note_usage)
 
 

@@ -25,7 +25,8 @@ SONG = "/songs/Song---aaaaaaaaaaa.mp4"
 
 
 def sung_wav(path: str) -> None:
-    """What pw-record would leave behind: 30 s of in-key notes on the left mic."""
+    """What pw-record would leave behind: 32 s of in-key notes on the left mic
+    (a C major scale, 8 times over, half a second per note)."""
     t = np.arange(int(0.5 * SR)) / SR
     notes = [
         0.3 * np.sin(2 * np.pi * 440 * 2 ** ((m - 69) / 12) * t)

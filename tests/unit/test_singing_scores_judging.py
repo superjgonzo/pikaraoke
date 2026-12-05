@@ -132,6 +132,12 @@ class TestKeys:
     def test_parse_key(self, key, expected):
         assert parse_key(key) == expected
 
+    def test_silence_has_no_key(self):
+        """Not a guess of "C": a wrong key, once saved, would mark every
+        performance of the song against it."""
+        with pytest.raises(ValueError):
+            detect_key(np.zeros(SR * 10, dtype=np.float32), SR)
+
     def test_parse_key_rejects_nonsense(self):
         with pytest.raises(ValueError):
             parse_key("H")
