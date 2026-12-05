@@ -277,6 +277,8 @@ def test_preference_manager_defaults_exist():
         "bg_music_volume",
         "disable_bg_video",
         "disable_score",
+        "enable_scoring",
+        "scoring_device",
         "autoplay",
         "limit_user_songs_by",
         "enable_fair_queue",

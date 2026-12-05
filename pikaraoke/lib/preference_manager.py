@@ -38,6 +38,8 @@ class PreferenceManager:
         "bg_music_volume": 0.3,
         "disable_bg_video": False,
         "disable_score": False,
+        "enable_scoring": False,
+        "scoring_device": "",
         "autoplay": True,
         "limit_user_songs_by": 0,
         "enable_fair_queue": False,

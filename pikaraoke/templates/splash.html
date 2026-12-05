@@ -22,6 +22,10 @@
     hideSessionName: "{{ hide_session_name }}" == 'True',
     translations: {
       socketConnectionLost: {{ _('Connection lost. Is the server still running?') | tojson }},
+      {# MSG: Shown on the score screen when too little singing was heard to score the song #}
+      noScore: {{ _('Sing a little more to get a score!') | tojson }},
+      {# MSG: Shown on the score screen when a singer beats their best score #}
+      newPersonalBest: {{ _('New personal best!') | tojson }},
       unsupportedBrowser: {{ _('This browser is not fully supported. You may experience streaming issues. Please use Chrome/Safari/Firefox/Edge for best results.') | tojson }},
     },
     scorePhrasesUrl: "{{ url_for('splash.get_score_phrases') }}",
