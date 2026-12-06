@@ -335,7 +335,6 @@ class Karaoke:
             db=self.db,
             song_manager=self.song_manager,
             preferences=self.preferences,
-            events=self.events,
             songs_folder=self.download_path,
             is_song_in_use=self.is_song_in_use,
         )
@@ -865,6 +864,8 @@ class Karaoke:
         this event resolves against a song the library already knows about.
         """
         self.song_manager.register_download(song_path)
+        # After registering: the guard notes the song's row in the library.
+        self.storage_guard.remember_download(song_path)
         if self.socketio:
             self.socketio.emit(
                 "song_downloaded",

@@ -7,10 +7,11 @@ the guard deletes the least-sung songs until it is.
 
 What the guard may delete is deliberately narrow. A song is only removed if:
 
-  - PiKaraoke downloaded it from YouTube itself, so it can be downloaded
-    again. Files copied in by hand are never touched, even ones named like
-    a YouTube download: the guard keeps its own list of confirmed downloads.
-    (Songs downloaded before this list existed are left alone too.)
+  - PiKaraoke downloaded that exact file from YouTube itself, so it can be
+    downloaded again. Files copied in by hand are never touched, even ones
+    named like a YouTube download: the guard keeps its own list of the files
+    it saw being downloaded. (Songs downloaded before this list existed are
+    left alone too.)
   - it is on the same disk as the songs folder, so removing it frees the
     space being measured (a second drive can be mounted inside the folder),
   - it isn't playing or waiting in the queue,
@@ -27,7 +28,6 @@ import os
 import shutil
 from typing import Callable
 
-from pikaraoke.lib.events import EventSystem
 from pikaraoke.lib.karaoke_database import KaraokeDatabase
 from pikaraoke.lib.preference_manager import PreferenceManager
 from pikaraoke.lib.song_manager import SongManager
@@ -39,14 +39,22 @@ MIN_FREE_BYTES = 1 * BYTES_PER_GB
 # Songs newer than this are never removed.
 _KEEP_NEW_SONGS_FOR_DAYS = 3
 
-# The guard's own list of songs PiKaraoke downloaded, by YouTube id. A YouTube
-# id in a file name is not proof: anyone can copy in a file named that way.
+# The guard's own list of the files PiKaraoke downloaded. A YouTube id in a file
+# name is not proof: anyone can copy in a file named that way.
+#
+# Each entry is one row of the songs table, not a YouTube id. A song keeps its
+# row when it is renamed or moved, and loses it when it is deleted (which also
+# removes its entry here, through ON DELETE CASCADE). So a file copied in later
+# with the same YouTube id gets a new row, and is not on the list.
+#
+# The file's size is kept too, to notice a file swapped in under the same name.
 #
 # Created here, not in KaraokeDatabase with the other tables: upstream numbers
 # its database versions, and this fork must not claim one of those numbers.
 _CREATE_DOWNLOADS_TABLE = """
-CREATE TABLE IF NOT EXISTS downloaded_songs (
-    youtube_id TEXT PRIMARY KEY,
+CREATE TABLE IF NOT EXISTS confirmed_downloads (
+    song_id INTEGER PRIMARY KEY REFERENCES songs(id) ON DELETE CASCADE,
+    size_bytes INTEGER NOT NULL,
     downloaded_at TEXT DEFAULT CURRENT_TIMESTAMP
 )
 """
@@ -58,9 +66,9 @@ CREATE TABLE IF NOT EXISTS downloaded_songs (
 # Plays and favourites are matched by YouTube id, not song row, so that a
 # song's history still counts after it was deleted and downloaded again.
 _REMOVAL_CANDIDATES = f"""
-SELECT song.file_path
+SELECT song.file_path, download.size_bytes AS size_when_downloaded
 FROM songs AS song
-JOIN downloaded_songs AS download ON download.youtube_id = song.youtube_id
+JOIN confirmed_downloads AS download ON download.song_id = song.id
 LEFT JOIN plays AS play ON play.youtube_id = song.youtube_id
 WHERE song.created_at < datetime('now', '-{_KEEP_NEW_SONGS_FOR_DAYS} days')
   AND NOT EXISTS (
@@ -92,7 +100,6 @@ class StorageGuard:
         db: KaraokeDatabase,
         song_manager: SongManager,
         preferences: PreferenceManager,
-        events: EventSystem,
         songs_folder: str,
         is_song_in_use: Callable[[str], bool],
         measure_free_bytes: Callable[[str], int] = free_bytes_in,
@@ -114,14 +121,25 @@ class StorageGuard:
         self._find_disk_of = find_disk_of
 
         self._db.execute(_CREATE_DOWNLOADS_TABLE)
-        events.on("song_downloaded", self._remember_download)
 
-    def _remember_download(self, _song_path: str, youtube_id: str | None) -> None:
-        """Note that PiKaraoke downloaded this song itself."""
-        if youtube_id:
-            self._db.execute(
-                "INSERT OR REPLACE INTO downloaded_songs (youtube_id) VALUES (?)", (youtube_id,)
-            )
+    def remember_download(self, song_path: str) -> None:
+        """Note that PiKaraoke downloaded this file itself.
+
+        Call it once the song is in the library, so its songs row exists.
+        """
+        song_id = self._db.get_song_identity(song_path)[0]
+        if song_id is None:
+            logging.warning(f"Downloaded song is not in the library yet: {song_path}")
+            return
+        try:
+            size_bytes = os.path.getsize(song_path)
+        except OSError as error:
+            logging.warning(f"Could not read the downloaded song {song_path}: {error}")
+            return
+        self._db.execute(
+            "INSERT OR REPLACE INTO confirmed_downloads (song_id, size_bytes) VALUES (?, ?)",
+            (song_id, size_bytes),
+        )
 
     def free_bytes(self) -> int | None:
         """Free space on the songs folder's disk, or None if the folder can't
@@ -163,12 +181,22 @@ class StorageGuard:
 
     def _songs_safe_to_remove(self) -> list[str]:
         """Songs the guard may delete, in the order it should delete them."""
-        candidates = [row["file_path"] for row in self._db.query(_REMOVAL_CANDIDATES)]
         return [
-            path
-            for path in candidates
-            if self._is_on_songs_disk(path) and not self._is_song_in_use(path)
+            row["file_path"]
+            for row in self._db.query(_REMOVAL_CANDIDATES)
+            if self._is_the_downloaded_file(row["file_path"], row["size_when_downloaded"])
+            and self._is_on_songs_disk(row["file_path"])
+            and not self._is_song_in_use(row["file_path"])
         ]
+
+    @staticmethod
+    def _is_the_downloaded_file(song_path: str, size_when_downloaded: int) -> bool:
+        """Whether the file is still the one PiKaraoke downloaded, judged by
+        its size. A different size means another file was put in its place."""
+        try:
+            return os.path.getsize(song_path) == size_when_downloaded
+        except OSError:
+            return False
 
     def _is_on_songs_disk(self, song_path: str) -> bool:
         """Whether removing this song frees space on the disk being measured.

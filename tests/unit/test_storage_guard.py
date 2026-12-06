@@ -26,7 +26,6 @@ class Library:
             self.folder, db=self.db, events=EventSystem(), get_title_tidy=lambda: False
         )
         self.preferences = PreferenceManager(config_file_path=str(tmp_path / "config.ini"))
-        self.events = EventSystem()
         self.in_use: set[str] = set()
         # Songs stored on a second drive mounted inside the songs folder.
         self.on_other_disk: set[str] = set()
@@ -39,7 +38,6 @@ class Library:
             db=self.db,
             song_manager=self.song_manager,
             preferences=self.preferences,
-            events=self.events,
             songs_folder=self.folder,
             is_song_in_use=lambda path: path in self.in_use,
             measure_free_bytes=self._free_bytes,
@@ -76,8 +74,8 @@ class Library:
             "UPDATE songs SET created_at = datetime('now', ?) WHERE file_path = ?",
             (f"-{days_old} days", path),
         )
-        if downloaded_by_pikaraoke and youtube_id:
-            self.events.emit("song_downloaded", path, youtube_id)
+        if downloaded_by_pikaraoke:
+            self.guard.remember_download(path)
         for _ in range(plays):
             self.db.execute(
                 "INSERT INTO plays (session_id, youtube_id, song_title, performer, played_at) "
@@ -91,6 +89,12 @@ class Library:
                 (youtube_id, name),
             )
         return path
+
+    def delete_by_hand(self, path: str) -> None:
+        """The host deletes a song from the Songs page. The disk is still as
+        short of space afterwards as the test set it up to be."""
+        self.song_manager.delete(path)
+        self._songs_added -= 1
 
     def songs_left(self) -> set[str]:
         return {name.split("---")[0].removesuffix(".mp4") for name in os.listdir(self.folder)}
@@ -141,7 +145,7 @@ class TestWhichSongGoesFirst:
 class TestWhatIsNeverRemoved:
     def test_files_copied_in_by_hand(self, low_on_space):
         """No YouTube id means it could not be downloaded again."""
-        low_on_space.add_song("My own recording", youtube_id=None)
+        low_on_space.add_song("My own recording", youtube_id=None, downloaded_by_pikaraoke=False)
 
         assert low_on_space.guard.make_room() is False
         assert low_on_space.songs_left() == {"My own recording"}
@@ -153,6 +157,35 @@ class TestWhatIsNeverRemoved:
 
         assert low_on_space.guard.make_room() is False
         assert low_on_space.songs_left() == {"Rare live bootleg"}
+
+    def test_a_file_copied_in_after_its_download_was_deleted(self, low_on_space):
+        """Same YouTube id as an earlier download, but a different file: the
+        list of downloads is per file, so this one is not on it."""
+        downloaded = low_on_space.add_song("Live version", youtube_id="abcdefghijk")
+        low_on_space.delete_by_hand(downloaded)
+        low_on_space.add_song(
+            "Live version", youtube_id="abcdefghijk", downloaded_by_pikaraoke=False
+        )
+
+        assert low_on_space.guard.make_room() is False
+        assert low_on_space.songs_left() == {"Live version"}
+
+    def test_a_file_swapped_in_under_a_downloads_name(self, low_on_space):
+        """Replaced on disk without PiKaraoke noticing: the size gives it away."""
+        path = low_on_space.add_song("Replaced by hand")
+        with open(path, "wb") as swapped_in:
+            swapped_in.write(b"a different recording")
+
+        assert low_on_space.guard.make_room() is False
+        assert low_on_space.songs_left() == {"Replaced by hand"}
+
+    def test_a_download_is_still_removable_after_being_renamed(self, low_on_space):
+        """The other direction: renaming must not make a download permanent."""
+        path = low_on_space.add_song("Old name")
+        low_on_space.song_manager.rename(path, "New name---Old name___")
+
+        assert low_on_space.guard.make_room() is True
+        assert low_on_space.songs_left() == set()
 
     def test_songs_on_another_disk(self, low_on_space):
         """Deleting them would not free any space on the disk that is full."""

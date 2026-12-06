@@ -534,6 +534,20 @@ class TestRegisterDownloadedSong:
 
         assert [name for name, _, _ in order.mock_calls] == ["register", "emit"]
 
+    def test_storage_guard_is_told_once_the_song_is_in_the_library(self):
+        """The guard records the song's library row, so the row must exist first."""
+        from unittest.mock import MagicMock
+
+        k = MagicMock()
+        order = MagicMock()
+        k.song_manager.register_download = order.register
+        k.storage_guard.remember_download = order.remember
+
+        self._call(k)
+
+        assert [name for name, _, _ in order.mock_calls] == ["register", "remember"]
+        order.remember.assert_called_once_with("/songs/Song---abc12345678.mp4")
+
     def test_broadcast_carries_the_id_and_path_the_row_rewrite_needs(self):
         """The page matches rows by YouTube ID and builds the queue link from the path."""
         from unittest.mock import MagicMock
