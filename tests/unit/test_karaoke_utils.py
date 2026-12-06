@@ -539,6 +539,7 @@ class TestRegisterDownloadedSong:
         from unittest.mock import MagicMock
 
         k = MagicMock()
+        k.song_manager.songs = set()
         order = MagicMock()
         k.song_manager.register_download = order.register
         k.storage_guard.remember_download = order.remember
@@ -547,6 +548,18 @@ class TestRegisterDownloadedSong:
 
         assert [name for name, _, _ in order.mock_calls] == ["register", "remember"]
         order.remember.assert_called_once_with("/songs/Song---abc12345678.mp4")
+
+    def test_storage_guard_is_not_told_about_a_file_that_was_already_there(self):
+        """The downloader skips a song whose file exists, and that file may have
+        been copied in by hand. It must not become removable."""
+        from unittest.mock import MagicMock
+
+        k = MagicMock()
+        k.song_manager.songs = {"/songs/Song---abc12345678.mp4"}
+
+        self._call(k)
+
+        k.storage_guard.remember_download.assert_not_called()
 
     def test_broadcast_carries_the_id_and_path_the_row_rewrite_needs(self):
         """The page matches rows by YouTube ID and builds the queue link from the path."""

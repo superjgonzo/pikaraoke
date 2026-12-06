@@ -863,9 +863,14 @@ class Karaoke:
         Registration happens first so the queue link the search page swaps in on
         this event resolves against a song the library already knows about.
         """
+        # A file that was here before the download is not the download's: the
+        # downloader skips a song whose file already exists, which could be one
+        # copied in by hand. Only a new file is noted as safe to remove later.
+        was_already_in_library = song_path in self.song_manager.songs
         self.song_manager.register_download(song_path)
-        # After registering: the guard notes the song's row in the library.
-        self.storage_guard.remember_download(song_path)
+        if not was_already_in_library:
+            # After registering: the guard notes the song's row in the library.
+            self.storage_guard.remember_download(song_path)
         if self.socketio:
             self.socketio.emit(
                 "song_downloaded",
