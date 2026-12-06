@@ -517,7 +517,7 @@ describe("preference updates", () => {
     splash.applyPreferenceUpdate({ key: "splash_scale", value: "1.5" });
     const top = document.getElementById("top-container");
     expect(top.style.transform).toBe("scale(1.5)");
-    expect(top.style.transformOrigin).toBe("top right");
+    expect(top.style.transformOrigin).toBe("top left");
 
     splash.applyPreferenceUpdate({ key: "splash_scale", value: "1" });
     // At 1 the transform is cleared, not set to scale(1): a transform

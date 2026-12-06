@@ -1402,8 +1402,19 @@ body:has(#logo-container) #permissions-button {
 .jk-page .leaderboard-table td:nth-child(n + 4) {
   color: var(--jk-text-muted);
 }
+/* Columns size to what is in them, so a name is never split mid-word. */
 .jk-page .leaderboard-table {
+  table-layout: auto;
   margin-bottom: 28px;
+}
+.jk-page .leaderboard-table :is(th, td) {
+  white-space: nowrap;
+}
+.jk-page .leaderboard-table :is(th, td):nth-child(2) {
+  width: 100%;
+  max-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 /* A note inside a page (such as "scores are off"), as opposed to a pop-up
