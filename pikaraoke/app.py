@@ -321,7 +321,7 @@ def main() -> None:
         )
 
     # expose shared configuration variables to the flask app
-    app.config["SITE_NAME"] = "PiKaraoke"
+    app.config["SITE_NAME"] = "Jereoke"
 
     # Expose some functions to jinja templates. The session globals are bound at
     # import instead; these two need the Karaoke instance, which only exists here.

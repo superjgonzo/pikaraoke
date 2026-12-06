@@ -12,11 +12,12 @@
   <script src="{{  url_for('static', filename='js.cookie-3.0.5.min.js') }}"></script>
   <script src="{{  url_for('static', filename='socket.io-4.8.3.min.js') }}"></script>
   <script src="{{  url_for('static', filename='spa-navigation.js') }}"></script>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lato:wght@300;400;500;700&display=swap">
   <link rel="stylesheet" href="{{  url_for('static', filename='bulma.min.css') }}">
   <link rel="stylesheet" href="{{  url_for('static', filename='phosphor/regular/style.css') }}">
   <link rel="stylesheet" href="{{  url_for('static', filename='custom.css') }}">
-  <link rel="icon" type="image/png" href="{{  url_for('static', filename='images/microphone.png') }}">
+  {# This fork's look. Loaded last so it wins over custom.css. #}
+  <link rel="stylesheet" href="{{  url_for('static', filename='jereoke.css') }}">
+  <link rel="icon" type="image/png" href="{{  url_for('static', filename='images/jereoke-logo.png') }}">
 
   <script>
     window.pikaraokeConfig = {
@@ -692,9 +693,15 @@
 <body>
 
   {% if not blank_page %}
-  <div class="container" style="padding: 5px; max-width: 900px;">
+  <div class="container jk-page">
     <nav class="navbar is-primary" role="navigation" aria-label="main navigation">
       <div class="navbar-brand ml-0" id="brand">
+        {# The logo and name. Not a .navbar-item: those are the pages, and the
+           script that highlights the current page looks at every one of them. #}
+        <a class="jk-brand" href="{{ url_for('home.home') }}">
+          <img src="{{ url_for('static', filename='images/jereoke-logo.png') }}" alt="">
+          <span class="is-truncated">{{ site_title }}</span>
+        </a>
         <a id="home" class="navbar-item" href="{{ url_for('home.home') }}">
           <span class="icon"><i class="ph ph-house" title="{{ _('Home') }}"></i></span>
           {# MSG: Navigation link for the home page. #}
@@ -807,7 +814,7 @@
       {% endfor %}
     </div>
 
-    <div class="box" style="margin-top: 5px;">
+    <div class="box">
       {# Written once here rather than per page: the heading is chrome, and its
          text is the same string the <title> tag uses. #}
       <header class="block">
