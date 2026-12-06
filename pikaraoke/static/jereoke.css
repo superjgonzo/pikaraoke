@@ -20,6 +20,8 @@
     12. Home page
     13. Queue page
     14. Settings page
+    15. TV screen
+    16. Leaderboard page
    ========================================================================== */
 
 /* 1. FONTS ---------------------------------------------------------------- */
@@ -1221,4 +1223,198 @@ a.panel-block:hover {
 .jk-page .card-content {
   padding: 16px 20px 20px;
   color: var(--jk-text);
+}
+
+/* 15. TV SCREEN ----------------------------------------------------------- */
+/* The TV shows the Jereoke art in the middle and a panel in each corner:
+       now playing ............. clock
+       QR code to join ......... up next
+   Every rule starts with "body:has(#logo-container)", which is true only on
+   the TV page. That keeps these rules off the phone pages (the Home page has
+   an #up-next of its own) and outranks the TV page's own <style> block. */
+body:has(#logo-container) {
+  background-color: var(--jk-page);
+}
+body:has(#logo-container) #logo-container .logo {
+  width: min(46vw, 620px);
+  border-radius: 32px;
+  box-shadow: 0 20px 60px rgb(0 0 0 / 50%);
+}
+body:has(#logo-container) #session-name {
+  margin-top: 24px;
+  color: var(--jk-text);
+  font-family: var(--jk-font-heading);
+  font-size: 2rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  text-shadow: none;
+  text-transform: none;
+}
+
+/* What the corner panels have in common. */
+body:has(#logo-container) :is(#now-playing, #clock, #qr-code, #up-next) {
+  border-radius: var(--jk-radius-card);
+  background-color: rgb(34 28 48 / 90%);
+  backdrop-filter: blur(12px);
+  color: var(--jk-text);
+  text-align: left !important;
+  text-shadow: none;
+}
+
+/* Top left: the song and who is singing it. It starts to the right of the
+   small menu button, which stays in the very corner. */
+body:has(#logo-container) #top-container {
+  top: 16px;
+  right: auto;
+  left: 64px;
+  max-width: 60%;
+  padding: 0;
+}
+body:has(#logo-container) #now-playing {
+  /* The singer's line comes second in the markup but reads first. */
+  flex-direction: column-reverse;
+  gap: 2px;
+  padding: 14px 20px;
+}
+body:has(#logo-container) #now-playing:not([style*="none"]) {
+  display: flex !important;
+}
+body:has(#logo-container) :is(#now-playing-song, #up-next-song) {
+  margin: 0 !important;
+  color: var(--jk-amber) !important;
+  font-family: var(--jk-font-heading);
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+body:has(#logo-container) #now-playing > div,
+body:has(#logo-container) #up-next > div {
+  color: var(--jk-pink) !important;
+  font-size: 1rem;
+  font-weight: 500;
+}
+/* The elapsed time sits beside the singer's name rather than under it. */
+body:has(#logo-container) #now-playing br {
+  display: none;
+}
+body:has(#logo-container) #now-playing .timestamp {
+  margin-left: 10px;
+  color: var(--jk-text-muted);
+  font-family: var(--jk-font-body);
+  font-size: 1rem !important;
+}
+
+/* Top right: the clock, when it is switched on. */
+body:has(#logo-container) #ap-container {
+  top: 16px;
+  right: 16px;
+  left: auto;
+  display: block;
+  padding: 0;
+  text-align: right;
+}
+body:has(#logo-container) #clock {
+  margin-bottom: 8px;
+  padding: 12px 18px;
+  font-family: var(--jk-font-body);
+  font-weight: 500;
+}
+
+body:has(#logo-container) #bottom-container {
+  padding: 16px;
+}
+/* Bottom left: the QR code and the address it leads to. */
+body:has(#logo-container) #qr-code {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  max-width: none;
+  padding: 14px 18px 14px 14px;
+}
+body:has(#logo-container) #qr-code:not(:has(.splash-qr-image:not([style*="none"]))):not(:has(.splash-url:not([style*="none"]))) {
+  display: none;
+}
+body:has(#logo-container) #qr-code .splash-qr-image {
+  width: 80px;
+  border-radius: 12px;
+}
+body:has(#logo-container) .splash-join-label {
+  font-size: 1rem;
+  font-weight: 500;
+}
+body:has(#logo-container) #qr-code .splash-url {
+  color: var(--jk-pink);
+  font-size: 0.875rem !important;
+  text-shadow: none;
+}
+
+/* Bottom right: the next song and singer. */
+body:has(#logo-container) #up-next {
+  flex-direction: column-reverse;
+  gap: 2px;
+  max-width: 60%;
+  padding: 14px 20px;
+}
+body:has(#logo-container) #up-next:not([style*="none"]) {
+  display: flex !important;
+}
+/* The singer's line already says "Next singer", so "Up next:" is not needed. */
+body:has(#logo-container) #up-next > b {
+  display: none;
+}
+body:has(#logo-container) #up-next > div b {
+  color: var(--jk-pink) !important;
+  font-weight: 500;
+}
+
+/* The "click to allow video" prompt. */
+body:has(#logo-container) #permissions-modal-content {
+  max-width: 520px;
+  padding: 24px !important;
+  border-radius: var(--jk-radius-card);
+  background-color: var(--jk-surface-high);
+}
+body:has(#logo-container) #permissions-button {
+  padding: 12px 28px;
+  background-color: var(--jk-amber);
+  color: var(--jk-on-amber);
+  font-size: 16px;
+}
+
+/* 16. LEADERBOARD PAGE ---------------------------------------------------- */
+/* First place is amber and second is pink; the score singers are ranked by
+   is the heaviest figure in the row. */
+.jk-page .leaderboard-table td:first-child {
+  color: var(--jk-text-muted);
+  font-weight: 500;
+}
+.jk-page .leaderboard-table tbody tr:nth-child(1) td:first-child,
+.jk-page .leaderboard-table tbody tr:nth-child(1) td:nth-child(3) {
+  color: var(--jk-amber);
+}
+.jk-page .leaderboard-table tbody tr:nth-child(2) td:first-child {
+  color: var(--jk-pink);
+}
+.jk-page .leaderboard-table td:nth-child(3) {
+  font-weight: 600 !important;
+}
+.jk-page .leaderboard-table td:nth-child(n + 4) {
+  color: var(--jk-text-muted);
+}
+.jk-page .leaderboard-table {
+  margin-bottom: 28px;
+}
+
+/* A note inside a page (such as "scores are off"), as opposed to a pop-up
+   message: a quiet card, with no shadow. */
+.jk-page .box .notification {
+  border-radius: var(--jk-radius-card);
+  background-color: var(--jk-surface-high);
+  color: var(--jk-text);
+  box-shadow: none;
+}
+.jk-page .box .notification a {
+  color: var(--jk-pink);
+  text-decoration: underline;
 }
