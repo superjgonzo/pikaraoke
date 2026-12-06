@@ -452,8 +452,12 @@ class DownloadManager:
         lack of space. Not retried: trying again would not free any."""
         from flask_babel import _
 
-        # MSG: Message shown when a song cannot be downloaded because the disk is full.
-        message = _("Out of storage. Ask the host to free up space.")
+        if self._storage_guard.free_bytes() is None:
+            # MSG: Message shown when a song cannot be downloaded because the songs folder cannot be reached, for example an unplugged drive.
+            message = _("The songs folder is unavailable. Ask the host to check it.")
+        else:
+            # MSG: Message shown when a song cannot be downloaded because the disk is full.
+            message = _("Out of storage. Ask the host to free up space.")
         self._events.emit("notification", message, "danger")
         self.download_errors.append(
             {

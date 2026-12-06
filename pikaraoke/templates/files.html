@@ -314,7 +314,7 @@
 	{% trans %}Available in the library{% endtrans %}
 	{# MSG: Small readout beside the Songs subtitle: how many songs are in the library and how much disk space is left for more. #}
 	<span id="storage-readout" class="is-size-7 {% if storage_is_low %}has-text-warning{% else %}has-text-grey{% endif %}">
-		· {% trans count=song_count %}{{ count }} songs{% endtrans %} · {% trans gb=free_gb %}{{ gb }} GB free{% endtrans %}
+		· {% trans count=song_count %}{{ count }} songs{% endtrans %}{% if free_gb is not none %} · {% trans gb=free_gb %}{{ gb }} GB free{% endtrans %}{% endif %}
 	</span>
 </p>
 <style>

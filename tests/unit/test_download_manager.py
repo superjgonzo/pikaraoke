@@ -904,6 +904,23 @@ class TestDownloadWhenStorageIsFull:
 
     @patch("flask_babel._", side_effect=lambda x: x)
     @patch("subprocess.Popen")
+    def test_unavailable_songs_folder_is_reported_as_such(
+        self, mock_popen, mock_gettext, download_manager
+    ):
+        unplugged_drive = MagicMock()
+        unplugged_drive.make_room.return_value = False
+        unplugged_drive.free_bytes.return_value = None
+        download_manager._storage_guard = unplugged_drive
+
+        download_manager._execute_download(make_request())
+
+        mock_popen.assert_not_called()
+        assert [e["error"] for e in download_manager.download_errors] == [
+            "The songs folder is unavailable. Ask the host to check it."
+        ]
+
+    @patch("flask_babel._", side_effect=lambda x: x)
+    @patch("subprocess.Popen")
     @patch("pikaraoke.lib.download_manager.build_ytdl_download_command")
     def test_download_goes_ahead_once_room_is_made(
         self, mock_build_cmd, mock_popen, mock_gettext, download_manager

@@ -26,7 +26,11 @@ class Library:
             self.folder, db=self.db, events=EventSystem(), get_title_tidy=lambda: False
         )
         self.preferences = PreferenceManager(config_file_path=str(tmp_path / "config.ini"))
+        self.events = EventSystem()
         self.in_use: set[str] = set()
+        # Songs stored on a second drive mounted inside the songs folder.
+        self.on_other_disk: set[str] = set()
+        self.folder_is_readable = True
         self._free_at_start = int(free_gb_at_start * BYTES_PER_GB)
         self._songs_added = 0
         self.db.execute("INSERT INTO sessions (uuid) VALUES ('session')")
@@ -35,12 +39,16 @@ class Library:
             db=self.db,
             song_manager=self.song_manager,
             preferences=self.preferences,
+            events=self.events,
             songs_folder=self.folder,
             is_song_in_use=lambda path: path in self.in_use,
             measure_free_bytes=self._free_bytes,
+            find_disk_of=lambda path: 2 if path in self.on_other_disk else 1,
         )
 
     def _free_bytes(self, _folder: str) -> int:
+        if not self.folder_is_readable:
+            raise FileNotFoundError(self.folder)
         songs_deleted = self._songs_added - len(os.listdir(self.folder))
         return self._free_at_start + songs_deleted * SONG_SIZE
 
@@ -52,6 +60,7 @@ class Library:
         plays: int = 0,
         last_played_days_ago: int = 1,
         starred: bool = False,
+        downloaded_by_pikaraoke: bool = True,
     ) -> str:
         """Add a song file and its database row. Returns the file's path."""
         if youtube_id == "auto":
@@ -67,6 +76,8 @@ class Library:
             "UPDATE songs SET created_at = datetime('now', ?) WHERE file_path = ?",
             (f"-{days_old} days", path),
         )
+        if downloaded_by_pikaraoke and youtube_id:
+            self.events.emit("song_downloaded", path, youtube_id)
         for _ in range(plays):
             self.db.execute(
                 "INSERT INTO plays (session_id, youtube_id, song_title, performer, played_at) "
@@ -135,6 +146,22 @@ class TestWhatIsNeverRemoved:
         assert low_on_space.guard.make_room() is False
         assert low_on_space.songs_left() == {"My own recording"}
 
+    def test_files_copied_in_that_are_named_like_a_download(self, low_on_space):
+        """A YouTube id in the file name is not proof PiKaraoke downloaded it,
+        or that YouTube still has it."""
+        low_on_space.add_song("Rare live bootleg", downloaded_by_pikaraoke=False)
+
+        assert low_on_space.guard.make_room() is False
+        assert low_on_space.songs_left() == {"Rare live bootleg"}
+
+    def test_songs_on_another_disk(self, low_on_space):
+        """Deleting them would not free any space on the disk that is full."""
+        on_usb = low_on_space.add_song("On the USB drive")
+        low_on_space.on_other_disk.add(on_usb)
+
+        assert low_on_space.guard.make_room() is False
+        assert low_on_space.songs_left() == {"On the USB drive"}
+
     def test_starred_favourites(self, low_on_space):
         low_on_space.add_song("Maya's favourite", starred=True)
 
@@ -172,3 +199,16 @@ class TestAfterRemoving:
         assert path not in low_on_space.song_manager.songs
         assert low_on_space.db.get_song_identity(path)[0] is None
         assert low_on_space.db.query("SELECT COUNT(*) AS n FROM plays")[0]["n"] == 1
+
+
+class TestWhenTheSongsFolderIsUnavailable:
+    """An unplugged drive, for example."""
+
+    def test_nothing_is_removed_and_the_download_does_not_go_ahead(self, low_on_space):
+        low_on_space.add_song("Never sung")
+        low_on_space.folder_is_readable = False
+
+        assert low_on_space.guard.free_bytes() is None
+        assert low_on_space.guard.is_low() is False
+        assert low_on_space.guard.make_room() is False
+        assert low_on_space.songs_left() == {"Never sung"}

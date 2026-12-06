@@ -87,6 +87,10 @@ class EditFileForm(Schema):
     referrer = fields.String(metadata={"description": "URL to redirect back to after editing"})
 
 
+def _free_gb(free_bytes: int | None) -> float | None:
+    return None if free_bytes is None else round(free_bytes / BYTES_PER_GB, 1)
+
+
 @files_bp.route("/browse", methods=["GET"])
 @public
 def browse():
@@ -227,7 +231,8 @@ def browse():
         # menu but not that option.
         "has_subfolders": has_subfolders,
         "song_count": len(k.song_manager.songs),
-        "free_gb": round(k.storage_guard.free_bytes() / BYTES_PER_GB, 1),
+        # None when the songs folder can't be read; the readout then leaves it out.
+        "free_gb": _free_gb(k.storage_guard.free_bytes()),
         "storage_is_low": k.storage_guard.is_low(),
     }
     # Filter keystrokes ask for the result table alone. Rendering base.html per

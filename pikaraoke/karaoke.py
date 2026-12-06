@@ -335,6 +335,7 @@ class Karaoke:
             db=self.db,
             song_manager=self.song_manager,
             preferences=self.preferences,
+            events=self.events,
             songs_folder=self.download_path,
             is_song_in_use=self.is_song_in_use,
         )
