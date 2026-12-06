@@ -876,3 +876,46 @@ class TestDownloadManagerSpecialCharacters:
         )
 
         queue_manager.enqueue.assert_called_once_with(file_path, "TestUser", log_action=False)
+
+
+class TestDownloadWhenStorageIsFull:
+    """A download is refused, with a plain message, when no room can be made."""
+
+    @patch("flask_babel._", side_effect=lambda x: x)
+    @patch("subprocess.Popen")
+    def test_download_is_refused_without_starting(
+        self, mock_popen, mock_gettext, download_manager, events
+    ):
+        notifications = []
+        events.on("notification", lambda msg, *args: notifications.append(msg))
+        full_disk = MagicMock()
+        full_disk.make_room.return_value = False
+        download_manager._storage_guard = full_disk
+
+        rc = download_manager._execute_download(make_request())
+
+        assert rc != 0
+        mock_popen.assert_not_called()  # yt-dlp never ran
+        assert notifications == ["Out of storage. Ask the host to free up space."]
+        # Shown as an error on the queue page, and not queued for a retry:
+        # trying again would not free any space.
+        assert [e["error"] for e in download_manager.download_errors] == notifications
+        assert download_manager.download_queue.empty()
+
+    @patch("flask_babel._", side_effect=lambda x: x)
+    @patch("subprocess.Popen")
+    @patch("pikaraoke.lib.download_manager.build_ytdl_download_command")
+    def test_download_goes_ahead_once_room_is_made(
+        self, mock_build_cmd, mock_popen, mock_gettext, download_manager
+    ):
+        mock_build_cmd.return_value = ["yt-dlp", "url"]
+        mock_popen.return_value.stdout.readline.side_effect = [""]
+        mock_popen.return_value.poll.return_value = 0
+        roomy_disk = MagicMock()
+        roomy_disk.make_room.return_value = True
+        download_manager._storage_guard = roomy_disk
+
+        download_manager._execute_download(make_request())
+
+        roomy_disk.make_room.assert_called_once_with()
+        mock_popen.assert_called_once()

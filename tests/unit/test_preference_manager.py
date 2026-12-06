@@ -265,6 +265,7 @@ def test_preference_manager_defaults_exist():
         "hide_qr_code",
         "hide_notifications",
         "high_quality",
+        "auto_free_space",
         "splash_delay",
         "volume",
         "normalize_audio",

@@ -55,6 +55,7 @@ def settings():
         normalize_audio=k.normalize_audio,
         cdg_pixel_scaling=k.cdg_pixel_scaling,
         high_quality=k.high_quality,
+        auto_free_space=k.auto_free_space,
         complete_transcode_before_play=k.complete_transcode_before_play,
         avsync=k.avsync,
         autoplay=k.autoplay,

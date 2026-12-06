@@ -61,7 +61,9 @@ def get_system_stats():
     )
 
     # disk
-    disk = psutil.disk_usage("/")
+    # The disk the songs folder is on, which is not always the system disk
+    # (songs can live on a USB drive).
+    disk = psutil.disk_usage(get_karaoke_instance().download_path)
     free = round(disk.free / 1024.0 / 1024.0 / 1024.0, 1)
     total = round(disk.total / 1024.0 / 1024.0 / 1024.0, 1)
     disk_str = str(free) + "GB free / " + str(total) + "GB total ( " + str(disk.percent) + "% )"

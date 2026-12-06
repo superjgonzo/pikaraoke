@@ -22,6 +22,7 @@ from pikaraoke.lib.current_app import (
 )
 from pikaraoke.lib.metadata_parser import youtube_id_suffix
 from pikaraoke.lib.song_manager import rename_collides
+from pikaraoke.lib.storage_guard import BYTES_PER_GB
 
 _ = flask_babel.gettext
 
@@ -225,6 +226,9 @@ def browse():
         # Drives whether the view menu offers Folders: a flat library gets the
         # menu but not that option.
         "has_subfolders": has_subfolders,
+        "song_count": len(k.song_manager.songs),
+        "free_gb": round(k.storage_guard.free_bytes() / BYTES_PER_GB, 1),
+        "storage_is_low": k.storage_guard.is_low(),
     }
     # Filter keystrokes ask for the result table alone. Rendering base.html per
     # keystroke is pure Python, so on a Pi it blocks the event loop as surely as

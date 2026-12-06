@@ -310,7 +310,13 @@
 
 {% block header %}
 {# MSG: Subtitle under the Songs heading, explaining that this page lists songs already downloaded. #}
-<p class="subtitle is-6">{% trans %}Available in the library{% endtrans %}</p>
+<p class="subtitle is-6">
+	{% trans %}Available in the library{% endtrans %}
+	{# MSG: Small readout beside the Songs subtitle: how many songs are in the library and how much disk space is left for more. #}
+	<span id="storage-readout" class="is-size-7 {% if storage_is_low %}has-text-warning{% else %}has-text-grey{% endif %}">
+		· {% trans count=song_count %}{{ count }} songs{% endtrans %} · {% trans gb=free_gb %}{{ gb }} GB free{% endtrans %}
+	</span>
+</p>
 <style>
 	#alpha-bar {
 		padding: 5px 10px;
