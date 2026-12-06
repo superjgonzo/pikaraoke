@@ -38,6 +38,7 @@ from pikaraoke.lib.queue_manager import PLACEHOLDER_SINGERS, QueueManager
 from pikaraoke.lib.singer_manager import SingerManager, normalize_name
 from pikaraoke.lib.song_manager import SongManager
 from pikaraoke.lib.sound_manager import SoundManager
+from pikaraoke.lib.storage_guard import StorageGuard
 from pikaraoke.lib.url_prefix import append_base_path_to_url
 from pikaraoke.lib.youtube_dl import get_youtubedl_version, upgrade_youtubedl
 from pikaraoke.version import __version__ as VERSION
@@ -329,6 +330,15 @@ class Karaoke:
             ),
         )
 
+        # Makes room for downloads by removing the least-sung songs.
+        self.storage_guard = StorageGuard(
+            db=self.db,
+            song_manager=self.song_manager,
+            preferences=self.preferences,
+            songs_folder=self.download_path,
+            is_song_in_use=self.is_song_in_use,
+        )
+
         # Initialize and start download manager
         self.download_manager = DownloadManager(
             events=self.events,
@@ -338,6 +348,7 @@ class Karaoke:
             download_path=self.download_path,
             youtubedl_proxy=self.youtubedl_proxy,
             additional_ytdl_args=self.additional_ytdl_args,
+            storage_guard=self.storage_guard,
         )
         self.download_manager.start()
 
@@ -852,7 +863,14 @@ class Karaoke:
         Registration happens first so the queue link the search page swaps in on
         this event resolves against a song the library already knows about.
         """
+        # A file that was here before the download is not the download's: the
+        # downloader skips a song whose file already exists, which could be one
+        # copied in by hand. Only a new file is noted as safe to remove later.
+        was_already_in_library = song_path in self.song_manager.songs
         self.song_manager.register_download(song_path)
+        if not was_already_in_library:
+            # After registering: the guard notes the song's row in the library.
+            self.storage_guard.remember_download(song_path)
         if self.socketio:
             self.socketio.emit(
                 "song_downloaded",

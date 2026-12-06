@@ -16,6 +16,7 @@ from pikaraoke.lib.get_platform import is_windows
 from pikaraoke.lib.preference_manager import PreferenceManager
 from pikaraoke.lib.queue_manager import QueueManager
 from pikaraoke.lib.song_manager import SongManager
+from pikaraoke.lib.storage_guard import StorageGuard
 from pikaraoke.lib.youtube_dl import (
     PATH_PREFIX,
     POSTPROCESS_PREFIX,
@@ -131,6 +132,7 @@ class DownloadManager:
         download_path: str,
         youtubedl_proxy: str | None = None,
         additional_ytdl_args: str | None = None,
+        storage_guard: StorageGuard | None = None,
     ) -> None:
         """Initialize the download manager.
 
@@ -142,7 +144,9 @@ class DownloadManager:
             download_path: Directory where downloads are saved.
             youtubedl_proxy: Optional proxy URL for yt-dlp.
             additional_ytdl_args: Optional additional arguments for yt-dlp.
+            storage_guard: Makes room before each download; None skips the check.
         """
+        self._storage_guard = storage_guard
         self._events = events
         self._preferences = preferences
         self._song_manager = song_manager
@@ -443,6 +447,29 @@ class DownloadManager:
         )
         return True
 
+    def _report_out_of_storage(self, request: dict, displayed_title: str) -> None:
+        """Tell the singer, and the queue page, that a download was refused for
+        lack of space. Not retried: trying again would not free any."""
+        from flask_babel import _
+
+        if self._storage_guard.free_bytes() is None:
+            # MSG: Message shown when a song cannot be downloaded because the songs folder cannot be reached, for example an unplugged drive.
+            message = _("The songs folder is unavailable. Ask the host to check it.")
+        else:
+            # MSG: Message shown when a song cannot be downloaded because the disk is full.
+            message = _("Out of storage. Ask the host to free up space.")
+        self._events.emit("notification", message, "danger")
+        self.download_errors.append(
+            {
+                "id": str(uuid.uuid4()),
+                "title": displayed_title,
+                "url": request["video_url"],
+                "user": request["user"],
+                "enqueue": request["enqueue"],
+                "error": message,
+            }
+        )
+
     def _execute_download(self, request: dict) -> int:
         """Execute a video download, re-queueing it if it fails with attempts to spare.
 
@@ -458,6 +485,12 @@ class DownloadManager:
         enqueue = request["enqueue"]
         user = request["user"]
         displayed_title = request["title"] if request["title"] else video_url
+
+        # Check for space first. Downloading onto a nearly full disk would fail
+        # partway, and a completely full disk also breaks playback and history.
+        if self._storage_guard and not self._storage_guard.make_room():
+            self._report_out_of_storage(request, displayed_title)
+            return 1
 
         # A retry is a quiet safety net, and the queue page already shows it. Repeating
         # this toast on every attempt just reads as a glitch.

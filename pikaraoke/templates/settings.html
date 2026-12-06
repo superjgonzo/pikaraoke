@@ -669,6 +669,14 @@
 				</label>
 				<label class="panel-block px-5 py-3 is-justify-content-space-between">
 					<span>
+						{# MSG: Checkbox label which enables deleting rarely sung songs automatically when the disk is nearly full #} {% trans %}Free up space automatically{% endtrans %}
+						{# MSG: Help text under the "Free up space automatically" setting #}
+						<span class="is-block is-size-7 has-text-grey-light">{% trans %}When storage runs low, remove the least-sung YouTube downloads to make room for new ones. Favourites, queued songs and your own files are kept.{% endtrans %}</span>
+					</span>
+					<input id="pref-auto-free-space" type="checkbox" class="user-preference-checkbox switch ml-4 mr-0" data-pref="auto_free_space" {% if auto_free_space == True %}checked{% endif %}>
+				</label>
+				<label class="panel-block px-5 py-3 is-justify-content-space-between">
+					<span>
 						{# MSG: Checkbox label which enables browsing the song library by folder #} {% trans %}Enable folder browsing{% endtrans %}
 						<span class="is-block is-size-7 has-text-grey-light">{% trans %}Adds a Folders view to the Songs page when the library has subfolders.{% endtrans %}</span>
 					</span>

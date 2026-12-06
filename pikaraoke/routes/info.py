@@ -61,9 +61,16 @@ def get_system_stats():
     )
 
     # disk
-    disk = psutil.disk_usage("/")
-    free = round(disk.free / 1024.0 / 1024.0 / 1024.0, 1)
-    total = round(disk.total / 1024.0 / 1024.0 / 1024.0, 1)
-    disk_str = str(free) + "GB free / " + str(total) + "GB total ( " + str(disk.percent) + "% )"
+    # The disk the songs folder is on, which is not always the system disk
+    # (songs can live on a USB drive).
+    try:
+        disk = psutil.disk_usage(get_karaoke_instance().download_path)
+    except OSError:
+        # MSG: Shown in place of disk usage when the songs folder cannot be read, for example an unplugged drive.
+        disk_str = _("Songs folder unavailable")
+    else:
+        free = round(disk.free / 1024.0 / 1024.0 / 1024.0, 1)
+        total = round(disk.total / 1024.0 / 1024.0 / 1024.0, 1)
+        disk_str = str(free) + "GB free / " + str(total) + "GB total ( " + str(disk.percent) + "% )"
 
     return jsonify({"cpu": cpu, "memory": memory_str, "disk": disk_str})

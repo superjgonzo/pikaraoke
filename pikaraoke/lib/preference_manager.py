@@ -26,6 +26,7 @@ class PreferenceManager:
         "hide_qr_code": False,
         "hide_notifications": False,
         "high_quality": False,
+        "auto_free_space": True,
         "splash_delay": 2,
         "volume": 0.85,
         "normalize_audio": False,
