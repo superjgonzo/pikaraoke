@@ -4,8 +4,6 @@
 
 	// The song the pending-state controls act on (the queue head, not yet playing).
 	var focusPendingFile = null;
-	// The cued song the key reveal has judged, so it fires once per song.
-	var keyRevealedFor = null;
 	// Duration of the song the bar is tracking, held between position ticks; null
 	// when nothing is playing or the duration is unknown (the bar then hides).
 	var npDuration = null;
@@ -83,15 +81,6 @@
 		var manualWait = pending && !np.autoplay;
 
 		focusPendingFile = np.up_next_file;
-
-		// A cued song already in a key got it from the singer's saved one, so the
-		// panel opens to show it. Once per song, so a collapse is not undone.
-		if (np.up_next_file !== keyRevealedFor) {
-			keyRevealedFor = np.up_next_file;
-			if (manualWait && np.up_next_transpose && !isAdvancedOpen()) {
-				setAdvancedOpen(true, true);
-			}
-		}
 
 		// The playback state in two registers: Title Case for when it is the main
 		// heading (a song is up and this device has joined), and a sentence for the
@@ -184,20 +173,6 @@
 		}
 	}
 
-	function isAdvancedOpen() {
-		return sessionStorage.getItem("homeAdvancedOpen") === "1";
-	}
-
-	function setAdvancedOpen(open, animate) {
-		sessionStorage.setItem("homeAdvancedOpen", open ? "1" : "0");
-		$(".js-show-advanced").attr("aria-expanded", open);
-		if (animate) {
-			$(".js-advanced-panel")[open ? "slideDown" : "slideUp"](120);
-		} else {
-			$(".js-advanced-panel").toggle(open);
-		}
-	}
-
 	function setTranspose(sliderSel, labelSel, semitones) {
 		$(sliderSel).val(semitones);
 		$(labelSel).html(getSemitonesLabel(semitones));
@@ -227,15 +202,6 @@
 		npBar = $("#np-progress .np-bar");
 		npElapsed = $("#np-progress .np-elapsed");
 		npRemaining = $("#np-progress .np-remaining");
-
-		// The faders toggle reveals the less-used controls. Its open state is
-		// remembered across SPA page swaps (which rebuild this content), and both
-		// states' toggles and panels move together off the one flag.
-		setAdvancedOpen(isAdvancedOpen(), false);
-		$(".js-show-advanced").on("click", function (e) {
-			e.preventDefault();
-			setAdvancedOpen(!isAdvancedOpen(), true);
-		});
 
 		$("#transpose").on("input", function () {
 			$("#semitones-label").html(getSemitonesLabel(this.value));
@@ -432,22 +398,11 @@
 
 {% block content %}
 
-{# The faders icon that reveals advanced_panel, sitting inline with the transport
-   rather than on its own line. Gated on the same features as the panel. #}
-{% macro advanced_toggle() %}
-{% if is_transpose_enabled or mic_available %}
-{# MSG: Title text on the icon that reveals the key and microphone controls. #}
-<a class="js-show-advanced is-flex is-align-items-center ml-3" aria-expanded="false" title="{{ _('Audio settings') }}">
-	<span class="icon is-text-size"><i class="ph ph-faders-horizontal"></i></span>
-</a>
-{% endif %}
-{% endmacro %}
-
-{# The key + mic controls, shared by both boxes. prefix namespaces the key
+{# The key + mic controls, always shown, shared by both boxes. prefix namespaces the key
    control's ids per state; gated adds the owner-start seam. #}
 {% macro advanced_panel(prefix="", gated=false) %}
 {% if is_transpose_enabled or mic_available %}
-<div class="js-advanced-panel" style="display: none">
+<div class="js-advanced-panel">
 	<hr />
 	{% if is_transpose_enabled %}
 	{% if gated %}<div class="focus-gate" data-gate="key">{% endif %}
@@ -547,7 +502,6 @@
 				<span class="icon"><i id="vol-down" class="ph ph-speaker-low"></i></span>
 				<input type="range" min="0" max="1" value="{{ volume|default(0.85) }}" step="0.025" id="volume-slider" />
 				<span class="icon"><i id="vol-up" class="ph ph-speaker-high"></i></span>
-				{{ advanced_toggle() }}
 			</div>
 			{{ advanced_panel() }}
 		</div>
@@ -577,7 +531,6 @@
 						</button>
 					</div>
 				</div>
-				<span class="is-size-5 is-flex">{{ advanced_toggle() }}</span>
 			</div>
 
 			{{ advanced_panel(prefix="pending-", gated=true) }}

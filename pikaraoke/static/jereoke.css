@@ -318,6 +318,10 @@ a.navbar-item.is-active:hover {
   font-weight: 500;
   line-height: 16px;
 }
+/* A long name is cut short before it can push the menu button off the bar. */
+#current-user {
+  min-width: 0;
+}
 #current-user .singer-avatar {
   --avatar-size: 18px;
   margin: 0;
@@ -378,6 +382,28 @@ a.navbar-item.is-active:hover {
   .container.jk-page {
     padding: 20px 24px 40px;
   }
+  /* The page column's padding is wider here, so the two-row bar reaches
+     further to stay edge to edge. */
+  .navbar.is-primary {
+    margin: 0 -24px;
+  }
+  .navbar-brand {
+    padding-inline: 24px;
+  }
+  .navbar-brand::before {
+    flex-basis: calc(100% + 48px);
+    margin-inline: -24px;
+  }
+  .navbar-menu,
+  .navbar-menu.is-active {
+    top: 80px;
+    right: 24px;
+  }
+}
+
+/* One row needs about 880px: logo, four pages, the longest singer name the
+   pill allows, and the menu button. Below that the bar stays as two rows. */
+@media screen and (min-width: 900px) {
   .navbar.is-primary {
     margin: 0;
     border-radius: var(--jk-radius-card);
@@ -823,19 +849,20 @@ a.panel-block:hover {
 /* 11. SONGS PAGE ---------------------------------------------------------- */
 /* Each song is its own rounded row: add button, title, star, options. The
    markup is a table, laid out here as a grid so a wide screen can show two
-   songs side by side. */
-.jk-page .songs-table,
-.jk-page .songs-table tbody {
+   songs side by side. "#browse-results" keeps this to the Songs page: the
+   bulk rename page has a table of the same class that must stay a table. */
+.jk-page #browse-results .songs-table,
+.jk-page #browse-results .songs-table tbody {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   width: 100%;
 }
-.jk-page .songs-table {
+.jk-page #browse-results .songs-table {
   margin-top: 12px;
 }
 /* ("!important" is there to beat Bulma's striped rows.) */
-.jk-page .songs-table tr {
+.jk-page #browse-results .songs-table tr {
   display: flex;
   align-items: center;
   gap: 4px;
@@ -844,16 +871,16 @@ a.panel-block:hover {
   border-radius: var(--jk-radius-row);
   background-color: var(--jk-card) !important;
 }
-.jk-page .songs-table tr:hover {
+.jk-page #browse-results .songs-table tr:hover {
   background-color: var(--jk-surface-high) !important;
 }
-.jk-page .songs-table td {
+.jk-page #browse-results .songs-table td {
   padding: 0;
   border: 0;
   background-color: transparent;
 }
 /* The title takes the room left over, on one line. */
-.jk-page .songs-table td.break-word {
+.jk-page #browse-results .songs-table td.break-word {
   flex: 1 1 0;
   min-width: 0;
   padding-left: 8px !important;
@@ -925,7 +952,7 @@ a.panel-block:hover {
 }
 
 @media screen and (min-width: 769px) {
-  .jk-page .songs-table tbody {
+  .jk-page #browse-results .songs-table tbody {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px 12px;
   }
@@ -1016,13 +1043,6 @@ a.panel-block:hover {
   min-width: 0;
 }
 
-/* The key control is always open here, so the icon that opened it goes. */
-.jk-page .js-advanced-panel {
-  display: block !important;
-}
-.jk-page .js-show-advanced {
-  display: none !important;
-}
 .jk-page .js-advanced-panel hr {
   margin: 14px 0;
 }
@@ -1113,15 +1133,20 @@ a.panel-block:hover {
   border: 0;
   background-color: transparent;
 }
-/* Position in the queue. */
-.jk-page #auto-refresh td:first-child {
+/* Position in the queue. (The "queue is empty" message is also a first cell,
+   but it spans the row, which is what ":not([colspan])" leaves out.) */
+.jk-page #auto-refresh td:first-child:not([colspan]) {
   width: 36px;
   color: var(--jk-text-muted);
   font-size: 12px;
   font-weight: 500;
 }
-.jk-page #auto-refresh tr:first-child td:first-child {
+.jk-page #auto-refresh tr:first-child td:first-child:not([colspan]) {
   color: var(--jk-pink);
+}
+.jk-page #auto-refresh td[colspan] {
+  flex: 1 1 0;
+  padding: 8px 12px;
 }
 /* Singer and title take the room left over. */
 .jk-page #auto-refresh td:has(> .is-flex) {
