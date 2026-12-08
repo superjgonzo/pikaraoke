@@ -22,6 +22,10 @@ _SAMPLE_RATE = 16000
 _CHANNELS = 2
 # How long to wait for pw-record to finish writing before forcing it to quit.
 _STOP_TIMEOUT_SECONDS = 5
+# The ways launching pw-record is known to fail. OSError: the program is
+# missing or cannot be run. TypeError: the launcher itself is broken, which is
+# what crashed PiKaraoke on the Pi (see start()).
+_COULD_NOT_LAUNCH = (OSError, TypeError)
 
 
 class MicRecorder:
@@ -87,13 +91,13 @@ class MicRecorder:
         # replaces no longer works afterwards.
         start_process = self._start_process or subprocess.Popen
 
-        # Any failure at all is caught: a song must still play when the
-        # recording cannot start, it just goes unscored.
+        # A song must still play when the recording cannot start; it just goes
+        # unscored.
         try:
             self._process = start_process(
                 command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
             )
-        except Exception as error:  # pylint: disable=broad-exception-caught
+        except _COULD_NOT_LAUNCH as error:
             logging.error(f"Could not start the microphone recording: {error}")
             delete_recording(path)
             return False
