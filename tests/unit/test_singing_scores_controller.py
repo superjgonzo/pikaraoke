@@ -116,6 +116,25 @@ class TestMicRecorder:
         assert not mic_recorder.start(None)
         assert os.listdir(tmp_path / "r") == []
 
+    def test_any_failure_to_start_is_not_fatal(self, tmp_path):
+        # The crash seen on the Pi: the launcher itself was broken, which is
+        # not an OSError. The song must still play.
+        def broken(*_args, **_kwargs):
+            raise TypeError("'NoneType' object is not callable")
+
+        mic_recorder = MicRecorder(str(tmp_path / "r"), start_process=broken)
+        assert not mic_recorder.start(None)
+        assert os.listdir(tmp_path / "r") == []
+
+    def test_the_launcher_is_looked_up_when_recording_starts(self, tmp_path, monkeypatch):
+        # gevent replaces subprocess.Popen after this module is loaded, so a
+        # recorder built earlier must still use the replacement.
+        mic_recorder = MicRecorder(str(tmp_path / "r"))
+        replacement = FakeRecorder()
+        monkeypatch.setattr("pikaraoke.lib.singing_scores.recorder.subprocess.Popen", replacement)
+        assert mic_recorder.start(None)
+        assert mic_recorder.is_recording
+
     def test_discard_deletes_the_recording(self, mic_recorder, tmp_path):
         mic_recorder.start(None)
         mic_recorder.discard()

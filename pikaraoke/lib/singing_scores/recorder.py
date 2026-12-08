@@ -31,11 +31,12 @@ class MicRecorder:
     recording for scoring, or discard() to throw it away.
     """
 
-    def __init__(self, recordings_folder: str, start_process: Callable = subprocess.Popen) -> None:
+    def __init__(self, recordings_folder: str, start_process: Callable | None = None) -> None:
         """
         Args:
             recordings_folder: Where recordings are written while a song plays.
             start_process: Launches pw-record. Tests replace it with a fake.
+                Left as None, start() uses subprocess.Popen.
         """
         self._folder = recordings_folder
         self._start_process = start_process
@@ -80,11 +81,19 @@ class MicRecorder:
             command += ["--target", device]
         command.append(path)
 
+        # subprocess.Popen is looked up here, at the moment of use, and not kept
+        # from when this file was loaded. PiKaraoke's networking library
+        # (gevent) swaps in its own Popen at startup, and the original one it
+        # replaces no longer works afterwards.
+        start_process = self._start_process or subprocess.Popen
+
+        # Any failure at all is caught: a song must still play when the
+        # recording cannot start, it just goes unscored.
         try:
-            self._process = self._start_process(
+            self._process = start_process(
                 command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
             )
-        except OSError as error:
+        except Exception as error:  # pylint: disable=broad-exception-caught
             logging.error(f"Could not start the microphone recording: {error}")
             delete_recording(path)
             return False
