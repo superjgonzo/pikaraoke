@@ -4,8 +4,6 @@
 
 	// The song the pending-state controls act on (the queue head, not yet playing).
 	var focusPendingFile = null;
-	// The cued song the key reveal has judged, so it fires once per song.
-	var keyRevealedFor = null;
 	// Duration of the song the bar is tracking, held between position ticks; null
 	// when nothing is playing or the duration is unknown (the bar then hides).
 	var npDuration = null;
@@ -84,15 +82,6 @@
 
 		focusPendingFile = np.up_next_file;
 
-		// A cued song already in a key got it from the singer's saved one, so the
-		// panel opens to show it. Once per song, so a collapse is not undone.
-		if (np.up_next_file !== keyRevealedFor) {
-			keyRevealedFor = np.up_next_file;
-			if (manualWait && np.up_next_transpose && !isAdvancedOpen()) {
-				setAdvancedOpen(true, true);
-			}
-		}
-
 		// The playback state in two registers: Title Case for when it is the main
 		// heading (a song is up and this device has joined), and a sentence for the
 		// secondary status line under the welcome. Idle is only ever the sub-line.
@@ -112,6 +101,8 @@
 		// The focus song: the one playing, else the one about to play. Hidden only
 		// when idle, where the ways-in take the slot.
 		$("#focus-song").toggle(!idle);
+		// The card that holds the song and its controls: nothing to show when idle.
+		$("#focus-card").toggle(!idle);
 		if (playing) {
 			var html = `<p class="is-size-4 has-text-warning mb-1">${escapeHtml(np.now_playing)}</p>
         <p class="has-text-text mb-0"><span class="icon is-text-size mr-1"><i class="ph ph-microphone-stage" title="Current singer"></i></span>${escapeHtml(np.now_playing_user)}</p>`;
@@ -182,20 +173,6 @@
 		}
 	}
 
-	function isAdvancedOpen() {
-		return sessionStorage.getItem("homeAdvancedOpen") === "1";
-	}
-
-	function setAdvancedOpen(open, animate) {
-		sessionStorage.setItem("homeAdvancedOpen", open ? "1" : "0");
-		$(".js-show-advanced").attr("aria-expanded", open);
-		if (animate) {
-			$(".js-advanced-panel")[open ? "slideDown" : "slideUp"](120);
-		} else {
-			$(".js-advanced-panel").toggle(open);
-		}
-	}
-
 	function setTranspose(sliderSel, labelSel, semitones) {
 		$(sliderSel).val(semitones);
 		$(labelSel).html(getSemitonesLabel(semitones));
@@ -225,15 +202,6 @@
 		npBar = $("#np-progress .np-bar");
 		npElapsed = $("#np-progress .np-elapsed");
 		npRemaining = $("#np-progress .np-remaining");
-
-		// The faders toggle reveals the less-used controls. Its open state is
-		// remembered across SPA page swaps (which rebuild this content), and both
-		// states' toggles and panels move together off the one flag.
-		setAdvancedOpen(isAdvancedOpen(), false);
-		$(".js-show-advanced").on("click", function (e) {
-			e.preventDefault();
-			setAdvancedOpen(!isAdvancedOpen(), true);
-		});
 
 		$("#transpose").on("input", function () {
 			$("#semitones-label").html(getSemitonesLabel(this.value));
@@ -283,7 +251,7 @@
 				.done(function () { notifyKeyChanged(value); });
 		});
 
-		$("#pause-resume").click(function () {
+		$("#pause-resume-button").click(function () {
 			$.post(window.pikaraokeConfig.basePath + "/api/pause");
 			togglePausePlayButton();
 		});
@@ -430,22 +398,11 @@
 
 {% block content %}
 
-{# The faders icon that reveals advanced_panel, sitting inline with the transport
-   rather than on its own line. Gated on the same features as the panel. #}
-{% macro advanced_toggle() %}
-{% if is_transpose_enabled or mic_available %}
-{# MSG: Title text on the icon that reveals the key and microphone controls. #}
-<a class="js-show-advanced is-flex is-align-items-center ml-3" aria-expanded="false" title="{{ _('Audio settings') }}">
-	<span class="icon is-text-size"><i class="ph ph-faders-horizontal"></i></span>
-</a>
-{% endif %}
-{% endmacro %}
-
-{# The key + mic controls, shared by both boxes. prefix namespaces the key
+{# The key + mic controls, always shown, shared by both boxes. prefix namespaces the key
    control's ids per state; gated adds the owner-start seam. #}
 {% macro advanced_panel(prefix="", gated=false) %}
 {% if is_transpose_enabled or mic_available %}
-<div class="js-advanced-panel" style="display: none">
+<div class="js-advanced-panel">
 	<hr />
 	{% if is_transpose_enabled %}
 	{% if gated %}<div class="focus-gate" data-gate="key">{% endif %}
@@ -459,7 +416,7 @@
 	</div>
 	<div class="is-flex mt-3">
 		<input type="range" min="-12" max="12" value="0" class="transpose-slider" id="{{ prefix }}transpose" style="width: 100%" />
-		<button id="submit-{{ prefix }}transpose" class="button is-small" style="margin-left: 10px">
+		<button id="submit-{{ prefix }}transpose" class="button is-small is-link" style="margin-left: 10px">
 			{# MSG: Label on the button to confirm the change in key/pitch of the playing song. #} {% trans %}Change{% endtrans %}
 		</button>
 	</div>
@@ -498,6 +455,8 @@
 		<p id="newcomer-state" class="is-size-5 has-text-weight-semibold mt-4 mb-0"></p>
 	</div>
 
+	{# One card holding the song, its progress bar and its controls. #}
+	<div id="focus-card">
 	<div id="focus-song"><p class="is-size-4 has-text-warning mb-1">&nbsp;</p></div>
 
 	{# The bar is on screen whenever there is a focus song: an empty track before
@@ -520,33 +479,30 @@
 		{# The controls sit in their own dark box; the faders toggle expands the key
 		   and mic panels within that same box. #}
 		<div class="box has-background-dark mt-3">
-			<div class="focus-transport is-flex is-align-items-center is-justify-content-space-between is-size-5">
-				{# Playback icons sit at the 24px standard (is-size-4); the lesser-used
-				   volume group is a notch smaller. Both centred, so they stay aligned. #}
-				<span class="is-flex is-align-items-center is-size-4">
-					{# MSG: Title attribute on the button to restart the current song. #}
-					<a title="{{ _('Restart song') }}" id="restart" class="is-flex is-align-items-center"><span class="icon is-text-size"><i class="ph ph-skip-back"></i></span></a>
-					{# MSG: Title attribute on the button to play or pause the current song. #}
-					<a title="{{ _('Play/Pause') }}" class="is-flex is-align-items-center mx-3 mx-4-tablet"><span class="icon is-text-size"><i id="pause-resume" class="ph ph-pause"></i></span></a>
-					{# MSG: Title attribute on the button to skip to the next song. #}
-					<a title="{{ _('Stop current song') }}" id="skip" class="is-flex is-align-items-center"><span class="icon is-text-size"><i class="ph ph-skip-forward"></i></span></a>
-				</span>
-				<span class="is-flex is-align-items-center">
-					<span class="icon is-text-size"><i id="vol-down" class="ph ph-speaker-low"></i></span>
-					<input
-						type="range"
-						min="0"
-						max="1"
-						value="{{ volume|default(0.85) }}"
-						step="0.025"
-						id="volume-slider"
-						style="margin: 0 8px; width: 100px"
-					/>
-					<span class="icon is-text-size"><i id="vol-up" class="ph ph-speaker-high"></i></span>
-					{{ advanced_toggle() }}
-				</span>
+			<div class="focus-transport">
+				{# MSG: Button to restart the current song from the beginning. #}
+				<button title="{{ _('Restart song') }}" id="restart" class="button">
+					<span class="icon"><i class="ph ph-arrow-counter-clockwise"></i></span><span>{% trans %}Restart{% endtrans %}</span>
+				</button>
+				{# The script swaps the icon between ph-pause and ph-play; the stylesheet
+				   shows whichever of the two labels matches the icon. #}
+				<button title="{{ _('Play/Pause') }}" id="pause-resume-button" class="button is-primary">
+					<i id="pause-resume" class="ph ph-pause"></i>
+					{# MSG: Button to pause the current song. #}
+					<span class="when-playing">{% trans %}Pause{% endtrans %}</span>
+					{# MSG: Button to carry on playing a paused song. #}
+					<span class="when-paused">{% trans %}Play{% endtrans %}</span>
+				</button>
+				{# MSG: Button to stop the current song and move to the next one. #}
+				<button title="{{ _('Stop current song') }}" id="skip" class="button">
+					<span class="icon"><i class="ph ph-skip-forward"></i></span><span>{% trans %}Skip{% endtrans %}</span>
+				</button>
 			</div>
-
+			<div class="focus-volume">
+				<span class="icon"><i id="vol-down" class="ph ph-speaker-low"></i></span>
+				<input type="range" min="0" max="1" value="{{ volume|default(0.85) }}" step="0.025" id="volume-slider" />
+				<span class="icon"><i id="vol-up" class="ph ph-speaker-high"></i></span>
+			</div>
 			{{ advanced_panel() }}
 		</div>
 		{% endif %}
@@ -575,13 +531,13 @@
 						</button>
 					</div>
 				</div>
-				<span class="is-size-5 is-flex">{{ advanced_toggle() }}</span>
 			</div>
 
 			{{ advanced_panel(prefix="pending-", gated=true) }}
 		</div>
 	</div>
 	{% endif %}
+	</div>{# end of #focus-card #}
 
 	{# The idle ways-in: a reflection of the navbar's three routes, shown only when
 	   nothing is playing and nothing is queued. Links to the nav destinations, not

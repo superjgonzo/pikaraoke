@@ -84,8 +84,12 @@
       style="image-rendering: pixelated{% if hide_qr_code %}; display: none{% endif %}"
       alt="qrcode"
     />
-    <div class="splash-url is-size-6 stroke"{% if hide_url %} style="display: none"{% endif %}>
-      <div>&nbsp;{{ url }}</div>
+    <div class="splash-join">
+      {# MSG: Label beside the QR code on the TV screen, inviting guests to open the app on their phone. #}
+      <div class="splash-join-label">{% trans %}Join on your phone{% endtrans %}</div>
+      <div class="splash-url is-size-6 stroke"{% if hide_url %} style="display: none"{% endif %}>
+        <div>{{ url }}</div>
+      </div>
     </div>
   </div>
   <div></div>
