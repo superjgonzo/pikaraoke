@@ -1276,11 +1276,11 @@ body:has(#logo-container) #session-name {
   text-transform: none;
 }
 
-/* What the corner panels have in common. */
+/* What the corner panels have in common. No blur behind them: blurring a
+   playing video on every frame is too much work for a Raspberry Pi. */
 body:has(#logo-container) :is(#now-playing, #clock, #qr-code, #up-next) {
   border-radius: var(--jk-radius-card);
-  background-color: rgb(34 28 48 / 90%);
-  backdrop-filter: blur(12px);
+  background-color: rgb(34 28 48 / 92%);
   color: var(--jk-text);
   text-align: left !important;
   text-shadow: none;
