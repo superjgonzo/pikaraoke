@@ -28,10 +28,15 @@ function getScoreValue() {
 // keep that smooth on a Raspberry Pi even while the page is busy, which
 // swapping the text ten times a second could not.
 
-// The numbers on one strip: 0-9 twice, then a 0. While spinning, the strip
-// slides through the first ten and jumps back, which is invisible because the
-// eleventh number is a 0 again. To land, it rolls on into the second ten.
-const REEL_NUMBERS = "012345678901234567890";
+// A strip holds six numbers: five different ones, then the first one again.
+// While spinning it slides through the first five and jumps back to the start,
+// which is invisible because the sixth number matches the first. To land, the
+// sixth is swapped for the score's digit and the strip rolls on to it.
+//
+// The strip is kept this short on purpose. A Raspberry Pi can slide a small
+// picture smoothly, but a strip of all ten digits at this size is several
+// screens tall, and the Pi stuttered drawing it as it went past.
+const NUMBERS_ON_A_STRIP = 6;
 // How long a reel takes to roll to a stop on its final number.
 const REEL_LANDING_MS = 500;
 
@@ -41,7 +46,14 @@ function wait(milliseconds) {
 
 // How far up to slide a strip so that the number in `position` shows.
 function reelOffset(position) {
-  return `translateY(-${(position / REEL_NUMBERS.length) * 100}%)`;
+  return `translateY(-${(position / NUMBERS_ON_A_STRIP) * 100}%)`;
+}
+
+// Five different digits in a random order, then the first one again.
+function numbersForAStrip() {
+  const digits = [..."0123456789"].sort(() => Math.random() - 0.5);
+  const firstFive = digits.slice(0, NUMBERS_ON_A_STRIP - 1);
+  return [...firstFive, firstFive[0]];
 }
 
 function buildReel() {
@@ -49,7 +61,7 @@ function buildReel() {
   reel.className = "score-reel";
   const strip = document.createElement("span");
   strip.className = "score-reel-strip is-spinning";
-  for (const number of REEL_NUMBERS) {
+  for (const number of numbersForAStrip()) {
     const cell = document.createElement("span");
     cell.textContent = number;
     strip.appendChild(cell);
@@ -81,8 +93,10 @@ async function landReelsOn(scoreNumber, text) {
 
   [...text].forEach((digit, i) => {
     const strip = scoreNumber.children[i].firstElementChild;
-    // The same digit in the second run of ten, so every reel rolls a while.
-    const restingPlace = reelOffset(10 + Number(digit));
+    // The score's digit goes in the last place on the strip, so every reel
+    // rolls the strip's full length before it stops.
+    strip.lastElementChild.textContent = digit;
+    const restingPlace = reelOffset(NUMBERS_ON_A_STRIP - 1);
     strip.classList.remove("is-spinning");
     strip.style.transform = restingPlace;
     // Roll to a stop. (Older browsers without animate() just snap to it.)
