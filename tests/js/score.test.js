@@ -28,7 +28,7 @@ function loadScoreJs(socket) {
     "PikaraokeConfig",
     "scoreReviews",
     `${readFileSync(SCORE_JS, "utf8")}
-     return { resolveScoreDisplay, requestRealScore };`,
+     return { resolveScoreDisplay, requestRealScore, showSpinningReels, landReelsOn };`,
   );
   return factory(socket, PikaraokeConfig, scoreReviews);
 }
@@ -97,5 +97,62 @@ describe("requestRealScore", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe("the spinning digits", () => {
+  const { showSpinningReels, landReelsOn } = loadScoreJs({});
+
+  // What the reels show once stopped: the number each strip has slid up to.
+  function numbersShowing(scoreNumber) {
+    return [...scoreNumber.children]
+      .map((reel) => {
+        const strip = reel.firstElementChild;
+        const percentUp = parseFloat(strip.style.transform.match(/-([\d.]+)%/)[1]);
+        const position = Math.round((percentUp / 100) * strip.children.length);
+        return strip.children[position].textContent;
+      })
+      .join("");
+  }
+
+  async function land(scoreNumber, text) {
+    vi.useFakeTimers();
+    try {
+      const landing = landReelsOn(scoreNumber, text);
+      vi.advanceTimersByTime(500);
+      await landing;
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+
+  it("starts with two reels spinning", () => {
+    const scoreNumber = document.createElement("div");
+    showSpinningReels(scoreNumber);
+    const strips = scoreNumber.querySelectorAll(".score-reel-strip.is-spinning");
+    expect(strips).toHaveLength(2);
+  });
+
+  it("stops on the score", async () => {
+    const scoreNumber = document.createElement("div");
+    showSpinningReels(scoreNumber);
+    await land(scoreNumber, "07");
+    expect(numbersShowing(scoreNumber)).toBe("07");
+    expect(scoreNumber.querySelectorAll(".is-spinning")).toHaveLength(0);
+  });
+
+  it("adds a third reel for a perfect 100", async () => {
+    const scoreNumber = document.createElement("div");
+    showSpinningReels(scoreNumber);
+    await land(scoreNumber, "100");
+    expect(numbersShowing(scoreNumber)).toBe("100");
+  });
+
+  it("replaces the reels with a dash when there is no score", async () => {
+    const scoreNumber = document.createElement("div");
+    showSpinningReels(scoreNumber);
+    await landReelsOn(scoreNumber, "--");
+    expect(scoreNumber.textContent).toBe("--");
+    expect(scoreNumber.children).toHaveLength(0);
   });
 });

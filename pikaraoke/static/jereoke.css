@@ -1407,6 +1407,61 @@ body:has(#logo-container) #permissions-button {
   font-size: 16px;
 }
 
+/* Score screen. Everything is sized from the screen's height ("vh"), so the
+   three lines fill a TV or a projector the same way whatever its resolution,
+   and whatever the "UI scale" setting is. */
+body:has(#logo-container) #your-score-text {
+  top: 12vh;
+  font-family: var(--jk-font-heading);
+  font-size: 8vh;
+  line-height: 1.2;
+}
+body:has(#logo-container) #score-number-text {
+  top: 24vh;
+  display: flex;
+  justify-content: center;
+  font-family: var(--jk-font-heading);
+  font-size: 36vh;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+body:has(#logo-container) #score-review-text {
+  top: 66vh;
+  left: 5vw;
+  width: 90vw;
+  font-size: 6vh;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+/* One spinning digit: a window one number high, and behind it a strip of
+   numbers that slides upwards. score.js builds these and stops them. */
+.score-reel {
+  height: 1em;
+  overflow: hidden;
+}
+.score-reel-strip {
+  display: flex;
+  flex-direction: column;
+  will-change: transform;
+}
+.score-reel-strip > span {
+  height: 1em;
+}
+.score-reel-strip.is-spinning {
+  animation: jk-score-reel-spin 600ms linear infinite;
+}
+/* The second digit spins a little faster, so the two never move in step. */
+.score-reel + .score-reel .score-reel-strip.is-spinning {
+  animation-duration: 450ms;
+}
+/* Slide through the first ten of the strip's 21 numbers, then start over. */
+@keyframes jk-score-reel-spin {
+  to {
+    transform: translateY(calc(-100% * 10 / 21));
+  }
+}
+
 /* 16. LEADERBOARD PAGE ---------------------------------------------------- */
 /* First place is amber and second is pink; the score singers are ranked by
    is the heaviest figure in the row. */

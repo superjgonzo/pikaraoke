@@ -19,14 +19,86 @@ function getScoreValue() {
   return Math.floor(scoreValue);
 }
 
-async function showFinalScoreWithAudio(
-  scoreTextElement,
-  scoreValue,
-  scoreReviewElement,
-  scoreData,
-  applauseElement
-) {
-  scoreTextElement.text(String(scoreValue).padStart(2, "0"));
+// ---- The spinning digits ---------------------------------------------------
+//
+// Each digit of the score is a "reel", like one wheel of a slot machine: a tall
+// strip of numbers sliding upwards behind a window one digit high.
+//
+// CSS does the sliding (see "Score screen" in jereoke.css). The browser can
+// keep that smooth on a Raspberry Pi even while the page is busy, which
+// swapping the text ten times a second could not.
+
+// The numbers on one strip: 0-9 twice, then a 0. While spinning, the strip
+// slides through the first ten and jumps back, which is invisible because the
+// eleventh number is a 0 again. To land, it rolls on into the second ten.
+const REEL_NUMBERS = "012345678901234567890";
+// How long a reel takes to roll to a stop on its final number.
+const REEL_LANDING_MS = 500;
+
+function wait(milliseconds) {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
+// How far up to slide a strip so that the number in `position` shows.
+function reelOffset(position) {
+  return `translateY(-${(position / REEL_NUMBERS.length) * 100}%)`;
+}
+
+function buildReel() {
+  const reel = document.createElement("span");
+  reel.className = "score-reel";
+  const strip = document.createElement("span");
+  strip.className = "score-reel-strip is-spinning";
+  for (const number of REEL_NUMBERS) {
+    const cell = document.createElement("span");
+    cell.textContent = number;
+    strip.appendChild(cell);
+  }
+  reel.appendChild(strip);
+  return reel;
+}
+
+// Fill the score with `howMany` spinning reels.
+function showSpinningReels(scoreNumber, howMany = 2) {
+  scoreNumber.replaceChildren();
+  for (let i = 0; i < howMany; i++) {
+    scoreNumber.appendChild(buildReel());
+  }
+}
+
+// Stop the reels on `text` (for example "54"). Text that is not a number, such
+// as the "--" of an unjudged song, simply replaces the reels.
+async function landReelsOn(scoreNumber, text) {
+  const isANumber = /^[0-9]+$/.test(text);
+  if (!isANumber) {
+    scoreNumber.textContent = text;
+    return;
+  }
+  // A perfect 100 needs a third reel.
+  if (scoreNumber.children.length !== text.length) {
+    showSpinningReels(scoreNumber, text.length);
+  }
+
+  [...text].forEach((digit, i) => {
+    const strip = scoreNumber.children[i].firstElementChild;
+    // The same digit in the second run of ten, so every reel rolls a while.
+    const restingPlace = reelOffset(10 + Number(digit));
+    strip.classList.remove("is-spinning");
+    strip.style.transform = restingPlace;
+    // Roll to a stop. (Older browsers without animate() just snap to it.)
+    if (strip.animate) {
+      strip.animate([{ transform: reelOffset(0) }, { transform: restingPlace }], {
+        duration: REEL_LANDING_MS,
+        easing: "cubic-bezier(0.2, 0.8, 0.2, 1)",
+      });
+    }
+  });
+  await wait(REEL_LANDING_MS);
+}
+
+// ---- After the reveal ------------------------------------------------------
+
+async function celebrateScore(scoreValue, scoreReviewElement, scoreData, applauseElement) {
   scoreReviewElement.text(scoreData.review);
   launchFireworkShow(scoreValue);
   // The song's end report waits behind this, so applause that never plays or
@@ -37,30 +109,6 @@ async function showFinalScoreWithAudio(
     setTimeout(resolve, applauseTimeout);
     applauseElement.play().catch((e) => console.log("Applause blocked", e));
   });
-}
-
-// Rolls random digits for at least `duration`, and on until isReady() says the
-// real score is in, so a slow scorer never freezes the drum roll.
-async function rotateScore(scoreTextElement, duration, isReady = () => true) {
-  const interval = 100;
-  const startTime = performance.now();
-
-  while (true) {
-    const elapsed = performance.now() - startTime;
-
-    if (elapsed >= duration && isReady()) break;
-
-    const randomScore = String(Math.floor(Math.random() * 99) + 1).padStart(
-      2,
-      "0"
-    );
-    scoreTextElement.text(randomScore);
-
-    const nextUpdate = interval - (performance.now() - (startTime + elapsed));
-    await new Promise((resolve) =>
-      setTimeout(resolve, Math.max(0, nextUpdate))
-    );
-  }
 }
 
 // How long the drum roll waits on the server before showing no score.
@@ -107,15 +155,10 @@ function resolveScoreDisplay(realScore) {
   return { value, text: String(value).padStart(2, "0"), ...data };
 }
 
-async function startScore(staticPath, realScorePromise = Promise.resolve(undefined)) {
-  // Filled in when the server replies, which may be mid drum roll.
-  let realScore;
-  let realScoreArrived = false;
-  realScorePromise.then((score) => {
-    realScore = score;
-    realScoreArrived = true;
-  });
+// The drum roll sound is this long, and ends on a hit.
+const DRUM_ROLL_MS = 4100;
 
+async function startScore(staticPath, realScorePromise = Promise.resolve(undefined)) {
   try {
     const r = await fetch(PikaraokeConfig.scorePhrasesUrl);
     scoreReviews = await r.json();
@@ -124,7 +167,7 @@ async function startScore(staticPath, realScorePromise = Promise.resolve(undefin
   }
 
   const scoreElement = $("#score");
-  const scoreTextElement = $("#score-number-text");
+  const scoreNumber = document.getElementById("score-number-text");
   const scoreReviewElement = $("#score-review-text");
 
   const drums = new Audio(staticPath + "sounds/score-drums.mp3");
@@ -136,21 +179,28 @@ async function startScore(staticPath, realScorePromise = Promise.resolve(undefin
     applause[clip] = new Audio(staticPath + "sounds/" + clip);
   }
 
+  // Step 1: show the screen with the numbers already spinning, quietly.
+  showSpinningReels(scoreNumber);
   scoreElement.show();
-  drums.volume = 0.3;
-  drums.play();
-  const drumDuration = 4100;
 
-  await rotateScore(scoreTextElement, drumDuration, () => realScoreArrived);
-  const finalScore = resolveScoreDisplay(realScore);
+  // Step 2: wait for the score. Nobody knows how long judging will take, so
+  // the drum roll does not start until the answer is in. That way the roll's
+  // final hit always lands on the reveal. (With scoring off this is instant.)
+  const finalScore = resolveScoreDisplay(await realScorePromise);
+
+  // Step 3: the drum roll, with the reels stopping on its final hit.
+  drums.volume = 0.3;
+  drums.play().catch((e) => console.log("Drum roll blocked", e));
+  await wait(DRUM_ROLL_MS - REEL_LANDING_MS);
+  await landReelsOn(scoreNumber, finalScore.text);
+
+  // Step 4: the verdict.
   if (finalScore.value === null) {
-    // No score: show the dash and the nudge for a few seconds, no applause.
-    scoreTextElement.text(finalScore.text);
+    // No score: show the nudge for a few seconds, no applause.
     scoreReviewElement.text(finalScore.review);
-    await new Promise((resolve) => setTimeout(resolve, 3000));
+    await wait(3000);
   } else {
-    await showFinalScoreWithAudio(
-      scoreTextElement,
+    await celebrateScore(
       finalScore.value,
       scoreReviewElement,
       finalScore,
