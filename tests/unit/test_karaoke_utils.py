@@ -425,6 +425,12 @@ class TestStop:
         assert mock_karaoke.keep_awake is False
 
 
+    def test_stop_releases_the_microphone_recorder(self, mock_karaoke):
+        """A recording left running would keep the mics open after exit."""
+        mock_karaoke.stop()
+
+        mock_karaoke.scoring.shutdown.assert_called_once_with()
+
 class TestKeepAwake:
     """Tests for the keep_awake preference driving the wake lock."""
 

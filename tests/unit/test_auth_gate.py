@@ -23,6 +23,7 @@ EXPECTED_PUBLIC_ENDPOINTS = {
     "images.logo",
     "images.qrcode",
     "info.info",
+    "leaderboard.leaderboard",
     "now_playing.now_playing",
     "queue.queue",
     "queue_api.delete_download_error",

@@ -752,6 +752,11 @@
             {# MSG: Menu link to the most-played songs and most active singers. #}
             <span>{% trans %}Rankings{% endtrans %}</span>
           </a>
+          <a id="leaderboard" class="navbar-item" href="{{ url_for('leaderboard.leaderboard') }}">
+            <span class="icon"><i class="ph ph-microphone-stage"></i></span>
+            {# MSG: Menu link to the singers ranked by their singing scores. #}
+            <span>{% trans %}Leaderboard{% endtrans %}</span>
+          </a>
           <a id="history" class="navbar-item" href="{{ url_for('sessions.history') }}">
             <span class="icon"><i class="ph ph-clock-counter-clockwise"></i></span>
             {# MSG: Menu link to the log of everything that has been sung. #}

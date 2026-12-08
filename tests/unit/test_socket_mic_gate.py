@@ -31,6 +31,7 @@ ADMIN_EVENTS = [
 # The playback path, which splash screens drive with no admin session.
 PUBLIC_EVENTS = [
     ("end_song", ("complete",)),
+    ("score_performance", ("123",)),
     ("start_song", ()),
     ("register_splash", ()),
     ("playback_position", (12.5,)),
@@ -169,3 +170,36 @@ def test_the_master_ends_a_song_naturally_without_an_admin_session():
     master.emit("end_song", "complete", "123")
 
     karaoke.playback_controller.end_song.assert_called_once_with("complete", "123")
+
+
+def test_only_the_master_on_the_current_playback_triggers_scoring():
+    """Scoring stops the recording, so a second screen asking must not."""
+    app, socketio, karaoke = make_socket_app(admin=False)
+    karaoke.scoring.enabled = True
+    karaoke.scoring.finish.return_value = {"total": 88}
+    master = elect_master(socketio, app, karaoke)
+    karaoke.playback_controller.playback_id = "123"
+    guest = socketio.test_client(app)
+
+    assert guest.emit("score_performance", "123", callback=True) == {
+        "enabled": True,
+        "score": None,
+    }
+    assert master.emit("score_performance", "old", callback=True)["score"] is None
+    karaoke.scoring.finish.assert_not_called()
+
+    assert master.emit("score_performance", "123", callback=True) == {
+        "enabled": True,
+        "score": {"total": 88},
+    }
+
+
+def test_scoring_off_tells_the_screen_to_keep_its_random_score():
+    app, socketio, karaoke = make_socket_app(admin=False)
+    karaoke.scoring.enabled = False
+    master = elect_master(socketio, app, karaoke)
+
+    assert master.emit("score_performance", "123", callback=True) == {
+        "enabled": False,
+        "score": None,
+    }
