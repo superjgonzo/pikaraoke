@@ -1,0 +1,211 @@
+"""Turning a recorded performance into a score out of 100.
+
+There is no melody to compare against (YouTube karaoke tracks don't come with
+one), so a performance is judged on three things a listener would notice:
+
+  in key         Are the sung notes ones that belong to the song's key?
+  intonation     Are held notes sung right on a note, not between two?
+  participation  How much of the song was actually sung?
+
+Each becomes a score out of 100, and the total is a weighted average.
+"""
+
+from dataclasses import dataclass
+
+import numpy as np
+
+from pikaraoke.lib.singing_scores.audio import read_wav
+from pikaraoke.lib.singing_scores.keys import notes_in_key, pitch_class
+from pikaraoke.lib.singing_scores.pitch import (
+    FRAME_STEP_SECONDS,
+    Note,
+    find_notes,
+    track_pitch,
+)
+
+# Bump whenever a rule or number below changes, so stored scores record which
+# version of the rules produced them.
+SCORER_VERSION = 1
+
+# How much each part counts towards the total.
+WEIGHTS = {"in_key": 40, "intonation": 35, "participation": 25}
+
+# Each part is scored on a straight line between a "worth 0" point and a
+# "worth 100" point; anything past either end is clamped to 0 or 100.
+#
+# In key: the share of singing time on notes in the key. Singing random notes
+# would still land on a key's notes 7 times in 12 (58%), so that is worth 0.
+_IN_KEY_WORTH_0 = 0.60
+_IN_KEY_WORTH_100 = 0.95
+# Intonation: how far, on average, held notes sit from the nearest true note,
+# in cents (hundredths of a semitone). Random pitches average 25 cents off.
+_CENTS_OFF_WORTH_0 = 28.0
+_CENTS_OFF_WORTH_100 = 12.0
+# Participation: the share of the song with singing in it. Songs have intros,
+# instrumental breaks and outros, so 45% is already singing all of it.
+_SHARE_SUNG_WORTH_0 = 0.0
+_SHARE_SUNG_WORTH_100 = 0.45
+
+# Less singing than this is not enough to judge fairly, so there is no score.
+_MIN_SECONDS_SUNG = 15.0
+
+
+@dataclass(frozen=True)
+class PerformanceScore:
+    """One performance's scores, each out of 100.
+
+    total and intonation are None when there was too little singing to judge;
+    in_key is None when the song's key is not known yet.
+    """
+
+    total: int | None
+    in_key: int | None
+    intonation: int | None
+    participation: int
+    voiced_seconds: float
+    channel: str
+
+    @property
+    def grade(self) -> str | None:
+        if self.total is None:
+            return None
+        for lowest_score, grade in ((90, "S"), (80, "A"), (70, "B"), (60, "C")):
+            if self.total >= lowest_score:
+                return grade
+        return "D"
+
+
+def score_recording(path: str, song_key: str | None, transpose: int = 0) -> PerformanceScore:
+    """Score a microphone recording.
+
+    With one mic per channel, the channel with the most singing is the one the
+    singer used; any other is a mic left switched on in someone's hand.
+
+    Args:
+        path: The WAV recording.
+        song_key: The song's key ("A", "F#m"), or None if not known yet.
+        transpose: Semitones the song was shifted by when it played.
+    """
+    channels, sample_rate = read_wav(path)
+    recording_seconds = channels.shape[1] / sample_rate
+
+    pitch_per_channel = [track_pitch(channel, sample_rate) for channel in channels]
+    seconds_sung_per_channel = [seconds_of_singing(pitch) for pitch in pitch_per_channel]
+    busiest = int(np.argmax(seconds_sung_per_channel))
+
+    return judge_pitch_track(
+        pitch_per_channel[busiest],
+        recording_seconds,
+        song_key,
+        transpose,
+        mic_channel=_channel_name(busiest, len(channels)),
+    )
+
+
+def judge_pitch_track(
+    pitch: np.ndarray,
+    recording_seconds: float,
+    song_key: str | None,
+    transpose: int,
+    mic_channel: str,
+) -> PerformanceScore:
+    """Score one channel's pitch track (from track_pitch)."""
+    seconds_sung = seconds_of_singing(pitch)
+    participation = participation_score(seconds_sung, recording_seconds)
+    notes = find_notes(pitch)
+
+    if seconds_sung < _MIN_SECONDS_SUNG or not notes:
+        return PerformanceScore(
+            total=None,
+            in_key=None,
+            intonation=None,
+            participation=participation,
+            voiced_seconds=seconds_sung,
+            channel=mic_channel,
+        )
+
+    intonation = intonation_score(notes)
+    in_key = in_key_score(notes, song_key, transpose) if song_key else None
+    return PerformanceScore(
+        total=_weighted_total(in_key=in_key, intonation=intonation, participation=participation),
+        in_key=in_key,
+        intonation=intonation,
+        participation=participation,
+        voiced_seconds=seconds_sung,
+        channel=mic_channel,
+    )
+
+
+def seconds_of_singing(pitch: np.ndarray) -> float:
+    """How many seconds of a pitch track have someone singing."""
+    sung_frames = np.count_nonzero(~np.isnan(pitch))
+    return float(sung_frames * FRAME_STEP_SECONDS)
+
+
+def participation_score(seconds_sung: float, recording_seconds: float) -> int:
+    share_sung = seconds_sung / max(recording_seconds, 1e-9)
+    return _scale_to_100(share_sung, _SHARE_SUNG_WORTH_0, _SHARE_SUNG_WORTH_100)
+
+
+def intonation_score(notes: list[Note]) -> int:
+    """How close held notes sit to a true note, longer notes counting for more."""
+    pitches = _in_singers_own_tuning(notes)
+    cents_off = np.abs(pitches - np.round(pitches)) * 100
+    average_cents_off = np.average(cents_off, weights=_durations(notes))
+    return _scale_to_100(float(average_cents_off), _CENTS_OFF_WORTH_0, _CENTS_OFF_WORTH_100)
+
+
+def in_key_score(notes: list[Note], song_key: str, transpose: int) -> int:
+    """The share of singing time spent on notes in the song's key."""
+    key_notes = notes_in_key(song_key, transpose)
+    pitches = _in_singers_own_tuning(notes)
+    in_key = np.array([pitch_class(pitch) in key_notes for pitch in pitches])
+    share_in_key = np.average(in_key, weights=_durations(notes))
+    return _scale_to_100(float(share_in_key), _IN_KEY_WORTH_0, _IN_KEY_WORTH_100)
+
+
+def _in_singers_own_tuning(notes: list[Note]) -> np.ndarray:
+    """The notes' pitches, shifted to cancel out the singer's overall tuning.
+
+    Some backing tracks are tuned a little off standard pitch (to A = 432 Hz
+    instead of 440, say). A singer matching that track would be about 30 cents
+    flat on every note, and lose marks for singing it right. So instead, each
+    note is judged against the singer's own average tuning.
+
+    The average has to go "round a circle": a note 0.4 sharp and a note 0.4
+    flat of the next note up are only 0.2 apart, not 0.8. Each note's offset
+    becomes an angle, the angles are averaged, and the average angle is turned
+    back into an offset.
+    """
+    pitches = np.array([note.pitch for note in notes])
+    angles = 2 * np.pi * pitches  # one full turn per semitone
+    average_direction = np.sum(_durations(notes) * np.exp(1j * angles))
+    tuning_offset = np.angle(average_direction) / (2 * np.pi)
+    return pitches - tuning_offset
+
+
+def _durations(notes: list[Note]) -> np.ndarray:
+    return np.array([note.duration_s for note in notes])
+
+
+def _weighted_total(**parts: int | None) -> int:
+    """The weighted average of the parts that could be scored (a part is None
+    when it couldn't, like in_key for a song whose key is unknown)."""
+    scored = {name: score for name, score in parts.items() if score is not None}
+    total_weight = sum(WEIGHTS[name] for name in scored)
+    weighted_sum = sum(WEIGHTS[name] * score for name, score in scored.items())
+    return round(weighted_sum / total_weight)
+
+
+def _scale_to_100(value: float, worth_0: float, worth_100: float) -> int:
+    """Place value on a straight line from worth_0 (scores 0) to worth_100
+    (scores 100), clamped to 0..100. Works in either direction, for measures
+    where lower is better."""
+    fraction = (value - worth_0) / (worth_100 - worth_0)
+    return round(100 * min(1.0, max(0.0, fraction)))
+
+
+def _channel_name(index: int, channel_count: int) -> str:
+    if channel_count == 2:
+        return ("left", "right")[index]
+    return f"ch{index + 1}"

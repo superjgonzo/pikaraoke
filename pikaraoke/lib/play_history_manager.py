@@ -152,6 +152,11 @@ class PlayHistoryManager:
         self.events.on("song_ended", self._on_song_ended)
         self.events.on("song_renamed", self._on_song_renamed)
 
+    @property
+    def current_play_id(self) -> int | None:
+        """The play in flight, so a score can be stored against it before it ends."""
+        return self._current_play_id
+
     def _on_song_renamed(self, song_id: int, title: str) -> None:
         """Carry a renamed song's plays over to its new title.
 

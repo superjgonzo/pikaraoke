@@ -1,0 +1,101 @@
+// Tests for the score screen's choice of what to show: the real score when the
+// server judged the song, the original random score when scoring is off.
+//
+// score.js is a plain top-level <script>, so it is evaluated here with the
+// globals it reads stubbed, and the functions under test returned out of it.
+
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
+import { describe, expect, it, vi } from "vitest";
+
+const SCORE_JS = path.join(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "..",
+  "..",
+  "pikaraoke",
+  "static",
+  "score.js",
+);
+
+function loadScoreJs(socket) {
+  const PikaraokeConfig = {
+    translations: { noScore: "Sing more", newPersonalBest: "New best!" },
+  };
+  const scoreReviews = { low: ["low"], mid: ["mid"], high: ["high"] };
+  const factory = new Function(
+    "socket",
+    "PikaraokeConfig",
+    "scoreReviews",
+    `${readFileSync(SCORE_JS, "utf8")}
+     return { resolveScoreDisplay, requestRealScore };`,
+  );
+  return factory(socket, PikaraokeConfig, scoreReviews);
+}
+
+describe("resolveScoreDisplay", () => {
+  const { resolveScoreDisplay } = loadScoreJs({});
+
+  it("shows the real score with its tier's applause", () => {
+    const shown = resolveScoreDisplay({ total: 87, personal_best: false });
+    expect(shown).toMatchObject({ value: 87, text: "87", applause: "applause-h.mp3" });
+    expect(shown.review).toBe("high");
+  });
+
+  it("pads a low score and picks the low tier", () => {
+    expect(resolveScoreDisplay({ total: 7 })).toMatchObject({
+      text: "07",
+      applause: "applause-l.mp3",
+    });
+  });
+
+  it("celebrates a new personal best", () => {
+    expect(resolveScoreDisplay({ total: 55, personal_best: true }).review).toBe("New best!");
+  });
+
+  it("shows a dash when the song went unjudged", () => {
+    for (const unjudged of [null, { total: null }]) {
+      expect(resolveScoreDisplay(unjudged)).toMatchObject({
+        value: null,
+        text: "--",
+        review: "Sing more",
+      });
+    }
+  });
+
+  it("keeps the original random score when scoring is off", () => {
+    const shown = resolveScoreDisplay(undefined);
+    expect(shown.value).toBeGreaterThanOrEqual(0);
+    expect(shown.value).toBeLessThan(100);
+  });
+});
+
+describe("requestRealScore", () => {
+  function replyingSocket(reply) {
+    return { emit: vi.fn((_event, _id, ack) => ack(reply)) };
+  }
+
+  it("asks for the ended playback and resolves to its score", async () => {
+    const socket = replyingSocket({ enabled: true, score: { total: 90 } });
+    const { requestRealScore } = loadScoreJs(socket);
+    await expect(requestRealScore("PB1")).resolves.toEqual({ total: 90 });
+    expect(socket.emit).toHaveBeenCalledWith("score_performance", "PB1", expect.any(Function));
+  });
+
+  it("resolves undefined when scoring is off", async () => {
+    const { requestRealScore } = loadScoreJs(replyingSocket({ enabled: false, score: null }));
+    await expect(requestRealScore("PB1")).resolves.toBeUndefined();
+  });
+
+  it("gives up with no score when the server never answers", async () => {
+    vi.useFakeTimers();
+    try {
+      const { requestRealScore } = loadScoreJs({ emit: vi.fn() });
+      const pending = requestRealScore("PB1");
+      vi.advanceTimersByTime(12000);
+      await expect(pending).resolves.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});

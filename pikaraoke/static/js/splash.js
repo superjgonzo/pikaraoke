@@ -135,8 +135,13 @@ const endSong = async (reason = null, showScore = false) => {
   // the server must be told which song ended, not which one is current by then.
   const endedPlaybackId = currentPlaybackId;
   currentPlaybackId = null;
-  if (showScore && !PikaraokeConfig.disableScore) {
-    await startScore(withBasePath("/static/"));
+  if (showScore) {
+    // Asking for the score is also what saves it to the leaderboard, so ask
+    // even when the score screen is turned off.
+    const score = requestRealScore(endedPlaybackId);
+    if (!PikaraokeConfig.disableScore) {
+      await startScore(withBasePath("/static/"), score);
+    }
   }
   // A song that started during the score screen has loaded itself into the
   // player already; tearing down now would leave the screen black.

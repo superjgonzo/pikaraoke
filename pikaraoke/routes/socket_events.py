@@ -146,6 +146,23 @@ def setup_socket_events(socketio):
         k = get_karaoke_instance()
         k.playback_controller.end_song(reason, playback_id)
 
+    @open_to_room("score_performance")
+    def score_performance(playback_id: str | None = None) -> dict:
+        """Score the song that just finished, for the score screen's ack.
+
+        Scoring stops the recording, so like end_song only the master splash, on
+        the current playback, may trigger it. Any other screen is told scoring is
+        on but given no score, rather than a random one that would contradict it.
+        enabled False means the screen keeps its original random score.
+        """
+        k = get_karaoke_instance()
+        if not k.scoring.enabled:
+            return {"enabled": False, "score": None}
+        if request.sid != master_splash_id or playback_id != k.playback_controller.playback_id:
+            logging.debug(f"Not scoring playback {playback_id} for splash {request.sid}")
+            return {"enabled": True, "score": None}
+        return {"enabled": True, "score": k.scoring.finish()}
+
     @open_to_room("start_song")
     def start_song(playback_id: str | None = None) -> None:
         """Handle start_song WebSocket event when playback begins.
