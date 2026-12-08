@@ -1449,11 +1449,13 @@ body:has(#logo-container) #score-review-text {
   height: 1em;
 }
 .score-reel-strip.is-spinning {
-  animation: jk-score-reel-spin 600ms linear infinite;
+  /* Not faster than this: a number has to stay on screen for several frames,
+     or the spin looks like flicker on a Raspberry Pi and not like movement. */
+  animation: jk-score-reel-spin 1100ms linear infinite;
 }
 /* The second digit spins a little faster, so the two never move in step. */
 .score-reel + .score-reel .score-reel-strip.is-spinning {
-  animation-duration: 450ms;
+  animation-duration: 850ms;
 }
 /* Slide through the first ten of the strip's 21 numbers, then start over. */
 @keyframes jk-score-reel-spin {
