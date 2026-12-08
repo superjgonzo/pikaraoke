@@ -1,0 +1,1456 @@
+/* ==========================================================================
+   JEREOKE THEME
+
+   This fork's look, layered on top of PiKaraoke's own stylesheet (custom.css).
+   It is loaded last, so anything here wins. custom.css is left as upstream
+   wrote it, which keeps upstream updates easy to merge.
+
+   Contents:
+     1. Fonts
+     2. Palette (the design's colours, then Bulma's variables pointed at them)
+     3. Page, text and headings
+     4. Top bar and menu
+     5. Session ribbon
+     6. Cards
+     7. Buttons
+     8. Form fields, switches and sliders
+     9. Tables and lists
+    10. Dialogs and notifications
+    11. Songs page
+    12. Home page
+    13. Queue page
+    14. Settings page
+    15. TV screen
+    16. Leaderboard page
+   ========================================================================== */
+
+/* 1. FONTS ---------------------------------------------------------------- */
+/* Stored with the app, so the look does not depend on an internet connection. */
+@font-face {
+  font-family: "Funnel Display";
+  src: url("fonts/jereoke/funnel-display-600.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Host Grotesk";
+  src: url("fonts/jereoke/host-grotesk-400.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Host Grotesk";
+  src: url("fonts/jereoke/host-grotesk-500.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Host Grotesk";
+  src: url("fonts/jereoke/host-grotesk-600.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+}
+
+/* 2. PALETTE -------------------------------------------------------------- */
+:root {
+  /* Surfaces, from the page (darkest) up to the most raised. */
+  --jk-page: #161023;
+  --jk-surface-low: #1e182b;
+  --jk-surface: #221c30;
+  --jk-surface-high: #2d273b;
+  --jk-surface-highest: #383146;
+
+  /* Text. */
+  --jk-text: #e9def9;
+  --jk-text-muted: #d7c3ae;
+  --jk-line: rgb(82 69 52 / 40%);
+  --jk-line-strong: #524534;
+
+  /* Amber: song titles and the one main action on a page. */
+  --jk-amber: #ffc880;
+  --jk-on-amber: #452b00;
+  /* Pink: where you are, small icons, and "add". */
+  --jk-pink: #ffb1c0;
+  /* Berry: the second-most-important action (Confirm, Save). */
+  --jk-berry: #8b1b40;
+  --jk-on-berry: #ff9cb0;
+  /* Red: actions that delete or reset. */
+  --jk-red: #930014;
+  --jk-on-red: #ffdad7;
+  --jk-red-text: #ffb3ae;
+  --jk-lavender: #d5cbff;
+
+  --jk-font-heading: "Funnel Display", "Host Grotesk", sans-serif;
+  --jk-font-body: "Host Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+  --jk-radius-row: 16px;
+  --jk-radius-card: 24px;
+  --jk-radius-pill: 9999px;
+
+  /* What a card is filled with. On a phone, cards sit straight on the page.
+     On a wide screen the whole page content is one big card, and the cards
+     inside it are filled a step darker instead (see section 6). */
+  --jk-card: var(--jk-surface);
+
+  /* --- Bulma's variables, pointed at the palette above. --- */
+  --bulma-family-primary: var(--jk-font-body);
+
+  /* Bulma builds its greys from a hue, a saturation and a lightness. These
+     are the purple of --jk-surface. */
+  --bulma-scheme-h: 258;
+  --bulma-scheme-s: 26%;
+  --bulma-scheme-main-l: 15%;
+  --bulma-body-background-color: var(--jk-page);
+  --bulma-text-h: 264deg;
+  --bulma-text-s: 69%;
+  --bulma-text-l: 92%;
+  --bulma-text-strong-l: 92%;
+  --bulma-text-weak: var(--jk-text-muted);
+  --bulma-border: var(--jk-line-strong);
+  --bulma-border-weak: var(--jk-line);
+
+  /* Amber. Links are song titles, so they share it. */
+  --bulma-primary-h: 34deg;
+  --bulma-primary-s: 100%;
+  --bulma-primary-l: 75%;
+  --bulma-primary-invert-l: 14%;
+  --bulma-primary-on-scheme-l: 75%;
+  --bulma-link-h: 34deg;
+  --bulma-link-s: 100%;
+  --bulma-link-l: 75%;
+  --bulma-link-invert-l: 14%;
+  --bulma-link-on-scheme-l: 75%;
+  --bulma-warning-h: 34deg;
+  --bulma-warning-s: 100%;
+  --bulma-warning-l: 75%;
+
+  /* Pink. PiKaraoke marks "add to queue" and "join in" as success. */
+  --bulma-success-h: 348deg;
+  --bulma-success-s: 100%;
+  --bulma-success-l: 85%;
+  --bulma-success-invert-l: 20%;
+  --bulma-success-on-scheme-l: 85%;
+
+  --bulma-info-h: 252deg;
+  --bulma-info-s: 100%;
+  --bulma-info-l: 90%;
+  --bulma-info-invert-l: 31%;
+
+  --bulma-danger-h: 4deg;
+  --bulma-danger-s: 100%;
+  --bulma-danger-l: 84%;
+  --bulma-danger-invert-l: 20%;
+  --bulma-danger-on-scheme-l: 84%;
+
+  /* Inset panels (has-background-dark) are cards. */
+  --bulma-dark-h: 259deg;
+  --bulma-dark-s: 28%;
+  --bulma-dark-l: 13%;
+
+  --bulma-radius: 12px;
+  --bulma-radius-rounded: var(--jk-radius-pill);
+}
+
+/* 3. PAGE, TEXT AND HEADINGS ---------------------------------------------- */
+body {
+  background-color: var(--jk-page);
+  color: var(--jk-text);
+  font-size: 15px;
+  line-height: 22px;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* The column every page sits in. */
+.container.jk-page {
+  max-width: 1040px;
+  padding: 0 16px 32px;
+}
+
+.title,
+.box :is(h2, h3, h4, h5, h6),
+.modal-card-title {
+  font-family: var(--jk-font-heading);
+  font-weight: 600;
+  color: var(--jk-text);
+  letter-spacing: -0.02em;
+}
+
+/* The page heading. */
+h1.title {
+  font-size: 30px;
+  line-height: 34px;
+}
+.box h2 {
+  font-size: 24px;
+  line-height: 28px;
+}
+.box h3 {
+  font-size: 20px;
+  line-height: 24px;
+}
+.box :is(h4, h5, h6) {
+  font-size: 17px;
+  line-height: 23px;
+  letter-spacing: 0;
+}
+
+/* Quiet text is a warm grey, not Bulma's cool one. */
+.has-text-grey,
+.has-text-grey-light,
+.help {
+  color: var(--jk-text-muted) !important;
+}
+
+hr {
+  height: 1px;
+  background-color: var(--jk-line);
+}
+
+/* 4. TOP BAR AND MENU ----------------------------------------------------- */
+/* On a phone the bar is two rows, flat on the page:
+       logo and name ............ singer, menu button
+       Home    Queue    Songs    Add New
+   On a wide screen it is one rounded row. */
+.navbar.is-primary {
+  --bulma-navbar-background-color: transparent;
+  --bulma-navbar-item-color: var(--jk-text-muted);
+  --bulma-navbar-burger-color: var(--jk-text);
+  --bulma-navbar-item-background-a: 0;
+  background-color: transparent;
+  border-radius: 0;
+  min-height: 0;
+  /* Runs to the edges of a phone screen, past the page column's padding. */
+  margin: 0 -16px;
+}
+
+.navbar-brand {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-height: 0;
+  padding: 12px 16px 10px;
+  border-bottom: 1px solid var(--jk-line);
+}
+
+/* The line between the two rows. As a flex item that is as wide as the bar, it
+   also forces everything after it onto the second row. */
+.navbar-brand::before {
+  content: "";
+  order: 3;
+  flex: 0 0 calc(100% + 32px);
+  height: 1px;
+  margin: 8px -16px 6px;
+  background-color: var(--jk-line);
+}
+
+.jk-brand {
+  order: 1;
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--jk-text);
+}
+.jk-brand:hover {
+  color: var(--jk-text);
+}
+.jk-brand img {
+  flex: none;
+  width: 44px;
+  height: 36px;
+  border-radius: 12px;
+  object-fit: cover;
+}
+.jk-brand span {
+  font-family: var(--jk-font-heading);
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+/* The four main pages. */
+.navbar-brand > .navbar-item:not(#current-user) {
+  order: 4;
+  flex: 1 1 0;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 4px;
+  border-radius: var(--jk-radius-row);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  white-space: nowrap;
+}
+/* PiKaraoke hides these labels on a phone; the design shows them. (The id is
+   here only to outrank that rule.) */
+#brand > .navbar-item > span:not(.singer-avatar):not(.icon) {
+  display: inline;
+}
+.navbar-brand .navbar-item:first-of-type {
+  padding-left: 4px;
+}
+.navbar-brand > .navbar-item:not(#current-user) > .icon .ph {
+  font-size: 17px;
+}
+.navbar-item:hover {
+  color: var(--jk-text);
+}
+/* The page you are on. */
+a.navbar-item.is-active,
+a.navbar-item.is-active:hover {
+  background-color: var(--jk-surface);
+  color: var(--jk-pink);
+}
+
+/* The singer's name, as a pill. */
+#current-user,
+#current-user.has-text-success {
+  order: 2;
+  flex: none;
+  gap: 6px;
+  margin-inline-start: 0;
+  padding: 6px 10px;
+  border-radius: var(--jk-radius-pill);
+  background-color: var(--jk-surface);
+  color: var(--jk-text) !important;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+}
+/* A long name is cut short before it can push the menu button off the bar. */
+#current-user {
+  min-width: 0;
+}
+#current-user .singer-avatar {
+  --avatar-size: 18px;
+  margin: 0;
+  color: var(--jk-pink);
+}
+
+/* The menu button: a round button holding three lines. */
+.navbar-burger,
+#current-user ~ .navbar-burger {
+  order: 2;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  margin-inline-start: 2px;
+  border-radius: 50%;
+  background-color: var(--jk-surface);
+}
+.navbar-burger:hover {
+  background-color: var(--jk-surface-high);
+}
+
+/* The menu itself: a raised panel that drops down under the menu button. */
+.navbar-menu,
+.navbar-menu.is-active {
+  top: 60px;
+  right: 16px;
+  z-index: 30;
+  min-width: 220px;
+  padding: 8px;
+  border-radius: var(--jk-radius-card);
+  background-color: var(--jk-surface-high);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 45%);
+}
+.navbar-menu .navbar-item {
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: var(--jk-radius-row);
+  color: var(--jk-text);
+  font-size: 15px;
+}
+.navbar-menu .navbar-item .icon {
+  color: var(--jk-text-muted);
+}
+.navbar-menu .navbar-item:hover,
+.navbar-menu a.navbar-item.is-active {
+  background-color: var(--jk-surface-highest);
+}
+.navbar-menu a.navbar-item.is-active .icon {
+  color: var(--jk-pink);
+}
+.navbar-menu .navbar-divider {
+  height: 1px;
+  margin: 4px 0;
+  background-color: var(--jk-line);
+}
+
+@media screen and (min-width: 769px) {
+  .container.jk-page {
+    padding: 20px 24px 40px;
+  }
+  /* The page column's padding is wider here, so the two-row bar reaches
+     further to stay edge to edge. */
+  .navbar.is-primary {
+    margin: 0 -24px;
+  }
+  .navbar-brand {
+    padding-inline: 24px;
+  }
+  .navbar-brand::before {
+    flex-basis: calc(100% + 48px);
+    margin-inline: -24px;
+  }
+  .navbar-menu,
+  .navbar-menu.is-active {
+    top: 80px;
+    right: 24px;
+  }
+}
+
+/* One row needs about 880px: logo, four pages, the longest singer name the
+   pill allows, and the menu button. Below that the bar stays as two rows. */
+@media screen and (min-width: 900px) {
+  .navbar.is-primary {
+    margin: 0;
+    border-radius: var(--jk-radius-card);
+    background-color: var(--jk-surface);
+  }
+  .navbar-brand {
+    flex-wrap: nowrap;
+    gap: 6px;
+    padding: 12px 20px;
+    border-bottom: 0;
+  }
+  /* One row: no line, and nothing is pushed down. */
+  .navbar-brand::before {
+    display: none;
+  }
+  .jk-brand {
+    flex: none;
+    margin-right: 18px;
+  }
+  .navbar-brand > .navbar-item:not(#current-user) {
+    order: 1;
+    flex: none;
+    gap: 8px;
+    padding: 8px 14px;
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 18px;
+  }
+  a.navbar-item.is-active,
+  a.navbar-item.is-active:hover {
+    background-color: var(--jk-surface-high);
+  }
+  #current-user,
+  #current-user.has-text-success {
+    margin-inline-start: auto;
+    padding: 8px 14px;
+    background-color: var(--jk-surface-high);
+    font-size: 14px;
+    font-weight: 600;
+    line-height: 18px;
+  }
+  .navbar-burger,
+  #current-user ~ .navbar-burger {
+    width: 40px;
+    height: 40px;
+    margin-inline-start: 2px;
+    background-color: var(--jk-surface-high);
+  }
+  .navbar-burger:hover {
+    background-color: var(--jk-surface-highest);
+  }
+  .navbar-menu,
+  .navbar-menu.is-active {
+    top: 72px;
+    right: 0;
+  }
+}
+
+/* 5. SESSION RIBBON ------------------------------------------------------- */
+#session-ribbon {
+  margin: 12px 0 0;
+  padding: 6px 12px;
+  border-radius: var(--jk-radius-pill);
+  background-color: var(--jk-surface-low);
+  color: var(--jk-text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0;
+  line-height: 16px;
+  text-transform: none;
+}
+#session-ribbon .session-ribbon-dot {
+  background-color: var(--jk-pink);
+}
+@keyframes session-ribbon-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    box-shadow: 0 0 0 0 rgb(255 177 192 / 50%);
+  }
+  50% {
+    opacity: 0.55;
+    box-shadow: 0 0 0 4px transparent;
+  }
+}
+
+/* 6. CARDS ---------------------------------------------------------------- */
+/* Every page's content is wrapped in one outer box. On a phone that box is
+   invisible: the heading sits on the page and the cards inside the box are
+   what you see. */
+.container.jk-page > .box {
+  margin-top: 16px !important;
+  padding: 0;
+  border-radius: 0;
+  background-color: transparent;
+  box-shadow: none;
+  color: var(--jk-text);
+}
+
+/* A card inside a page. (Bulma's .card pads its own header and body.) */
+.jk-page .card {
+  border-radius: var(--jk-radius-card);
+  background-color: var(--jk-card);
+  box-shadow: none;
+}
+.jk-page .box .box,
+.jk-card {
+  padding: 16px;
+  border-radius: var(--jk-radius-card);
+  background-color: var(--jk-card) !important;
+  box-shadow: none;
+}
+.card {
+  --bulma-card-background-color: var(--jk-card);
+  --bulma-card-header-background-color: var(--jk-card);
+  --bulma-card-radius: var(--jk-radius-card);
+  overflow: hidden;
+}
+
+@media screen and (min-width: 769px) {
+  /* On a wide screen the outer box is one big card, and the cards inside it
+     are a step darker so they still stand out. */
+  .container.jk-page > .box {
+    margin-top: 24px !important;
+    padding: 24px;
+    border-radius: var(--jk-radius-card);
+    background-color: var(--jk-surface);
+  }
+  .container.jk-page > .box {
+    --jk-card: var(--jk-surface-low);
+  }
+  h1.title {
+    font-size: 34px;
+    line-height: 38px;
+  }
+}
+
+/* 7. BUTTONS -------------------------------------------------------------- */
+/* Every button is a pill. A plain one is quiet; colour marks what matters. */
+.button {
+  --bulma-button-background-l: 19%;
+  --bulma-button-border-width: 0px;
+  height: auto;
+  padding: 10px 16px;
+  border-radius: var(--jk-radius-pill);
+  background-color: var(--jk-surface-high);
+  color: var(--jk-text);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 18px;
+  transition: transform 120ms ease-out;
+}
+.button:active {
+  transform: scale(0.96);
+}
+.button.is-small {
+  padding: 6px 12px;
+  font-size: 12px;
+  line-height: 16px;
+}
+.button:hover:not([disabled]) {
+  background-color: var(--jk-surface-highest);
+  color: var(--jk-text);
+}
+.button .icon .ph {
+  font-size: 18px;
+}
+
+/* The main action on a page: Pause, Search, Start. */
+.button.is-primary,
+.button.is-primary:hover:not([disabled]),
+.button.is-primary[disabled] {
+  background-color: var(--jk-amber);
+  color: var(--jk-on-amber);
+}
+/* The next most important: Confirm, Save. */
+.button:is(.is-link, .is-success, .is-info),
+.button:is(.is-link, .is-success, .is-info):hover:not([disabled]),
+.button:is(.is-link, .is-success, .is-info)[disabled] {
+  background-color: var(--jk-berry);
+  color: var(--jk-on-berry);
+}
+/* Deleting and resetting. */
+.button.is-danger,
+.button.is-danger:hover:not([disabled]),
+.button.is-danger[disabled],
+.button.is-danger.is-outlined {
+  background-color: var(--jk-red);
+  border-color: transparent;
+  color: var(--jk-on-red);
+}
+.button:is(.is-primary, .is-link, .is-success, .is-info, .is-danger):hover:not([disabled]) {
+  filter: brightness(1.08);
+}
+.button.is-warning {
+  background-color: var(--jk-amber);
+  color: var(--jk-on-amber);
+}
+/* Text-only buttons stay text. */
+.button:is(.is-text, .is-ghost),
+.button:is(.is-text, .is-ghost):hover:not([disabled]) {
+  padding-inline: 8px;
+  background-color: transparent;
+  color: var(--jk-pink);
+  text-decoration: none;
+}
+
+/* Joined buttons, such as the Name / Date sort choice, share one pill. */
+.buttons.has-addons {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  padding: 4px;
+  border-radius: var(--jk-radius-pill);
+  background-color: var(--jk-surface-low);
+}
+.buttons.has-addons .button {
+  margin: 0;
+  padding: 6px 14px;
+  border-radius: var(--jk-radius-pill) !important;
+  background-color: transparent;
+  color: var(--jk-text-muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+.buttons.has-addons .button:is(.is-selected, .is-active, .is-link, .is-primary, .is-info) {
+  background-color: var(--jk-berry);
+  color: var(--jk-on-berry);
+}
+
+/* 8. FORM FIELDS, SWITCHES AND SLIDERS ------------------------------------ */
+.control,
+.input,
+.select,
+.textarea {
+  --bulma-input-background-l: 19%;
+  --bulma-input-color-l: 92%;
+  --bulma-input-border-l: 26%;
+  --bulma-input-placeholder-color: var(--jk-text-muted);
+  --bulma-input-icon-color: var(--jk-text-muted);
+  --bulma-input-icon-hover-color: var(--jk-text-muted);
+  --bulma-input-radius: var(--jk-radius-pill);
+}
+.input,
+.select select,
+.textarea {
+  border: 1px solid var(--jk-line-strong);
+  background-color: var(--jk-surface-high);
+  color: var(--jk-text);
+  box-shadow: none;
+}
+.input,
+.select select {
+  height: auto;
+  padding: 9px 16px;
+  border-radius: var(--jk-radius-pill);
+}
+.textarea {
+  border-radius: var(--jk-radius-row);
+}
+/* A field with a button beside it: two separate pills with a gap, not one
+   joined shape. */
+.jk-page .field.has-addons {
+  gap: 8px;
+  align-items: center;
+}
+.jk-page .field.has-addons .control :is(.input, .button, .select select) {
+  border-radius: var(--jk-radius-pill) !important;
+}
+.control.has-icons-left .input {
+  padding-left: 42px;
+}
+.control.has-icons-left .icon.is-left {
+  width: 42px;
+  height: 100%;
+}
+.input:focus,
+.select select:focus,
+.textarea:focus {
+  border-color: var(--jk-pink);
+  box-shadow: none;
+}
+.select:not(.is-multiple):not(.is-loading)::after {
+  border-color: var(--jk-text-muted);
+}
+.label {
+  color: var(--jk-text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* Switch: a pale thumb on a dark track when off, pink when on. */
+input.switch[type="checkbox"] {
+  width: 44px;
+  height: 24px;
+  background-color: var(--jk-surface-highest);
+}
+input.switch[type="checkbox"]::before {
+  width: 20px;
+  height: 20px;
+  background-color: var(--jk-text);
+}
+input.switch[type="checkbox"]:checked {
+  background-color: var(--jk-pink);
+}
+input.switch[type="checkbox"]:checked::before {
+  transform: translateX(20px);
+  background-color: var(--jk-berry);
+}
+input.switch[type="checkbox"]:focus-visible {
+  outline-color: var(--jk-pink);
+}
+
+input[type="range"] {
+  accent-color: var(--jk-amber);
+}
+input[type="range"].transpose-slider {
+  accent-color: var(--jk-pink);
+}
+input[type="checkbox"]:not(.switch),
+input[type="radio"] {
+  accent-color: var(--jk-pink);
+}
+
+/* Progress through the playing song. */
+.np-bar {
+  background-color: var(--jk-surface-highest);
+}
+.np-bar-fill {
+  border-radius: var(--jk-radius-pill);
+  background-color: var(--jk-amber);
+}
+
+/* 9. TABLES AND LISTS ----------------------------------------------------- */
+/* A table reads as a list of rows divided by faint lines, with no stripes. */
+.table {
+  --bulma-table-background-color: transparent;
+  --bulma-table-striped-row-even-background-color: transparent;
+  --bulma-table-row-hover-background-color: var(--jk-surface-high);
+  --bulma-table-striped-row-even-hover-background-color: var(--jk-surface-high);
+  --bulma-table-cell-border-width: 0 0 1px;
+  --bulma-table-cell-border-color: var(--jk-line);
+  --bulma-table-color: var(--jk-text);
+  --bulma-table-head-cell-color: var(--jk-text-muted);
+  background-color: transparent;
+  color: var(--jk-text);
+}
+.table th {
+  color: var(--jk-text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+}
+.table tbody tr:last-child td {
+  border-bottom-width: 0;
+}
+/* A table of figures (rankings, history) sits in a rounded card of its own.
+   The Songs and Queue lists are not included: their rows are cards instead. */
+.jk-page .table:not(.songs-table, #auto-refresh) {
+  overflow: hidden;
+  border-collapse: separate;
+  border-spacing: 0;
+  border-radius: var(--jk-radius-card);
+  background-color: var(--jk-card);
+}
+.jk-page .table:not(.songs-table, #auto-refresh) :is(th, td) {
+  padding: 12px;
+}
+.jk-page .table:not(.songs-table, #auto-refresh) :is(th, td):first-child {
+  padding-left: 16px;
+}
+.jk-page .table:not(.songs-table, #auto-refresh) :is(th, td):last-child {
+  padding-right: 16px;
+}
+
+.tag {
+  border-radius: var(--jk-radius-pill);
+  background-color: var(--jk-surface-highest);
+  color: var(--jk-text);
+  font-weight: 500;
+}
+
+.pagination-link,
+.pagination-previous,
+.pagination-next {
+  border: 0;
+  border-radius: var(--jk-radius-pill);
+  background-color: var(--jk-surface-high);
+  color: var(--jk-text);
+}
+.pagination-page-info b {
+  color: var(--jk-text);
+}
+
+/* 10. DIALOGS AND NOTIFICATIONS ------------------------------------------- */
+.modal-background {
+  background-color: rgb(17 11 29 / 75%);
+}
+.modal-card {
+  border-radius: var(--jk-radius-card);
+}
+.modal-card-head,
+.modal-card-body,
+.modal-card-foot {
+  background-color: var(--jk-surface-high);
+  color: var(--jk-text);
+}
+.modal-card-head {
+  padding-bottom: 8px;
+}
+.modal-card-foot {
+  border-top: 0;
+}
+.modal .input {
+  background-color: var(--jk-surface-highest);
+}
+.modal .button:not(.is-primary, .is-link, .is-success, .is-danger, .is-info, .is-text, .is-ghost) {
+  background-color: var(--jk-surface-highest);
+}
+.panel-block {
+  border-radius: var(--jk-radius-row);
+  color: var(--jk-text);
+}
+.panel-block:hover,
+a.panel-block:hover {
+  background-color: var(--jk-surface-highest);
+}
+
+.notification {
+  border-radius: var(--jk-radius-row);
+  background-color: var(--jk-surface-highest);
+  color: var(--jk-text);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 45%);
+}
+.notification.is-success {
+  background-color: var(--jk-berry);
+  color: var(--jk-on-red);
+}
+.notification:is(.is-danger, .is-warning) {
+  background-color: var(--jk-red);
+  color: var(--jk-on-red);
+}
+
+/* 11. SONGS PAGE ---------------------------------------------------------- */
+/* Each song is its own rounded row: add button, title, star, options. The
+   markup is a table, laid out here as a grid so a wide screen can show two
+   songs side by side. "#browse-results" keeps this to the Songs page: the
+   bulk rename page has a table of the same class that must stay a table. */
+.jk-page #browse-results .songs-table,
+.jk-page #browse-results .songs-table tbody {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  width: 100%;
+}
+.jk-page #browse-results .songs-table {
+  margin-top: 12px;
+}
+/* ("!important" is there to beat Bulma's striped rows.) */
+.jk-page #browse-results .songs-table tr {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 48px;
+  padding: 6px 8px 6px 12px;
+  border-radius: var(--jk-radius-row);
+  background-color: var(--jk-card) !important;
+}
+.jk-page #browse-results .songs-table tr:hover {
+  background-color: var(--jk-surface-high) !important;
+}
+.jk-page #browse-results .songs-table td {
+  padding: 0;
+  border: 0;
+  background-color: transparent;
+}
+/* The title takes the room left over, on one line. */
+.jk-page #browse-results .songs-table td.break-word {
+  flex: 1 1 0;
+  min-width: 0;
+  padding-left: 8px !important;
+  overflow: hidden;
+  color: var(--jk-amber);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The add button: a plus in a tinted circle. */
+.jk-page .add-song-link .icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background-color: rgb(255 177 192 / 15%);
+}
+.jk-page .add-song-link .icon .ph {
+  font-size: 16px;
+}
+.jk-page .song-favourite-toggle .icon.has-text-warning {
+  color: var(--jk-amber) !important;
+}
+
+/* Jump-to-letter strip. */
+.jk-page #alpha-bar {
+  border-radius: var(--jk-radius-row);
+  background-color: transparent !important;
+  color: var(--jk-pink);
+  font-size: 12px;
+  font-weight: 500;
+}
+.jk-page #alpha-bar a {
+  color: var(--jk-pink);
+}
+
+.jk-page .batch-edit-btn {
+  padding: 8px 14px;
+  border-radius: var(--jk-radius-pill);
+  background-color: var(--jk-card);
+  color: var(--jk-pink);
+  font-size: 12px;
+  font-weight: 500;
+}
+.jk-page .subtitle {
+  margin-top: 2px;
+  color: var(--jk-text-muted);
+}
+.jk-page #browse-controls {
+  align-items: center;
+  margin-top: 12px;
+}
+.jk-page .pager-controls {
+  gap: 8px;
+}
+.jk-page .pager-controls .button {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+}
+
+@media screen and (max-width: 500px) {
+  /* The letter strip is pinned down the right edge of a phone, so the page
+     gives up that sliver of width to it. */
+  .container.jk-page > .box:has(#alpha-bar) {
+    padding-right: 22px;
+  }
+  .jk-page #alpha-bar {
+    right: 4px;
+  }
+}
+
+@media screen and (min-width: 769px) {
+  .jk-page #browse-results .songs-table tbody {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 12px;
+  }
+  .jk-page #alpha-bar {
+    padding: 10px 4px;
+    border-block: 1px solid var(--jk-line);
+    border-radius: 0;
+    background-color: var(--jk-surface) !important;
+  }
+}
+
+/* 12. HOME PAGE ----------------------------------------------------------- */
+/* The song, its progress bar and its controls share one card. */
+.jk-page #focus-slot {
+  min-height: 0;
+}
+.jk-page #focus-card {
+  padding: 16px;
+  border-radius: var(--jk-radius-card);
+  background-color: var(--jk-card);
+}
+/* PiKaraoke keeps the player narrow; here it fills its card. */
+.jk-page :is(#np-progress, #focus-playing > .box, #focus-pending > .box, #home-signpost) {
+  max-width: none;
+}
+/* The controls were a box of their own. Inside the card they are just the
+   next rows down. */
+.jk-page #focus-card .box {
+  margin: 12px 0 0;
+  padding: 0;
+  border-radius: 0;
+  background-color: transparent !important;
+}
+
+/* The song title and who is singing it. */
+.jk-page #focus-song p:first-child {
+  overflow: hidden;
+  color: var(--jk-amber) !important;
+  font-family: var(--jk-font-heading);
+  font-size: 20px !important;
+  font-weight: 600;
+  line-height: 24px;
+  letter-spacing: -0.02em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.jk-page #focus-song p {
+  color: var(--jk-text-muted) !important;
+}
+.jk-page #focus-song .icon {
+  color: var(--jk-pink);
+}
+
+/* Restart, Pause and Skip share the row equally. */
+.jk-page .focus-transport {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.jk-page #pause-resume-button {
+  gap: 8px;
+}
+.jk-page #pause-resume-button .ph {
+  font-size: 18px;
+}
+/* Only the label that matches the icon shows. */
+.jk-page #pause-resume.ph-pause ~ .when-paused,
+.jk-page #pause-resume.ph-play ~ .when-playing {
+  display: none;
+}
+
+/* Rows under the buttons are divided by a faint line. */
+.jk-page .focus-volume {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--jk-line);
+  color: var(--jk-text-muted);
+}
+.jk-page .focus-volume .icon {
+  cursor: pointer;
+}
+.jk-page #volume-slider,
+.jk-page .transpose-slider {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.jk-page .js-advanced-panel hr {
+  margin: 14px 0;
+}
+.jk-page [id$="semitones-label"] {
+  color: var(--jk-pink);
+  font-weight: 500;
+}
+
+/* What is coming up next: a card of its own on a phone. */
+.jk-page #next-song hr {
+  display: none;
+}
+.jk-page #next-song h3 {
+  margin: 24px 0 12px;
+}
+.jk-page #up-next {
+  padding: 14px 16px;
+  border-radius: var(--jk-radius-card);
+  background-color: var(--jk-card);
+  color: var(--jk-text-muted) !important;
+}
+.jk-page #up-next p:first-child {
+  color: var(--jk-amber);
+  font-family: var(--jk-font-heading);
+  font-size: 17px;
+  font-weight: 600;
+}
+.jk-page #home-signpost .button {
+  justify-content: center !important;
+  padding-block: 14px;
+}
+.jk-page #home-signpost .button.is-link {
+  background-color: var(--jk-card);
+  color: var(--jk-text);
+}
+.jk-page #home-signpost .icon {
+  color: var(--jk-pink);
+}
+
+@media screen and (min-width: 769px) {
+  /* On a wide screen the page is already one card, so the song needs none. */
+  .jk-page #focus-card {
+    padding: 0;
+    background-color: transparent;
+  }
+  .jk-page #focus-song p:first-child {
+    font-size: 24px !important;
+    line-height: 28px;
+  }
+  .jk-page .focus-transport {
+    display: flex;
+  }
+  .jk-page #home-signpost {
+    flex-wrap: nowrap;
+  }
+}
+
+/* 13. QUEUE PAGE ---------------------------------------------------------- */
+/* Each queued song is its own rounded row, as on the Songs page:
+   position, drag handle, singer and title, options. */
+.jk-page #auto-refresh,
+.jk-page #auto-refresh tbody {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  width: 100%;
+}
+.jk-page #auto-refresh {
+  margin-top: 16px;
+}
+/* The column widths belong to the table layout this replaces. */
+.jk-page #auto-refresh colgroup {
+  display: none;
+}
+.jk-page #auto-refresh tr {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 56px;
+  padding: 8px 8px 8px 4px;
+  border-radius: var(--jk-radius-row);
+  background-color: var(--jk-card) !important;
+}
+.jk-page #auto-refresh td {
+  flex: none;
+  width: auto;
+  padding: 0;
+  border: 0;
+  background-color: transparent;
+}
+/* Position in the queue. (The "queue is empty" message is also a first cell,
+   but it spans the row, which is what ":not([colspan])" leaves out.) */
+.jk-page #auto-refresh td:first-child:not([colspan]) {
+  width: 36px;
+  color: var(--jk-text-muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.jk-page #auto-refresh tr:first-child td:first-child:not([colspan]) {
+  color: var(--jk-pink);
+}
+.jk-page #auto-refresh td[colspan] {
+  flex: 1 1 0;
+  padding: 8px 12px;
+}
+/* Singer and title take the room left over. */
+.jk-page #auto-refresh td:has(> .is-flex) {
+  flex: 1 1 0;
+  min-width: 0;
+  padding-left: 8px;
+}
+.jk-page #auto-refresh td > .is-flex > span:first-child {
+  color: var(--jk-text);
+  font-size: 14px;
+  font-weight: 600;
+}
+.jk-page #auto-refresh td > .is-flex > span:not(:first-child) {
+  overflow: hidden;
+  color: var(--jk-amber) !important;
+  font-size: 15px !important;
+  font-weight: 400 !important;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The song that is playing now. */
+.jk-page #auto-refresh tr.disabled-sort {
+  background-color: var(--jk-surface-high) !important;
+}
+/* Being dragged to a new position. */
+.jk-page #auto-refresh tr.drag-chosen {
+  background-color: var(--jk-surface-highest) !important;
+}
+
+/* "Add 3 random songs" and "Clear all", under a faint line. */
+.jk-page #auto-refresh + .is-flex {
+  padding-top: 16px;
+  border-top: 1px solid var(--jk-line);
+  color: var(--jk-text-muted);
+}
+.jk-page #randomNumberInput {
+  width: 52px !important;
+  padding: 6px 8px !important;
+  text-align: center;
+}
+
+@media screen and (min-width: 769px) {
+  /* On a wide screen the singer and the title sit side by side. */
+  .jk-page #auto-refresh td > .is-flex > span:first-child {
+    width: 120px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .jk-page #auto-refresh td > .is-flex > .mx-2 {
+    display: none !important;
+  }
+}
+
+/* 14. SETTINGS PAGE ------------------------------------------------------- */
+/* Sections are cards. A section's title bar opens and closes it. */
+.jk-page .card-header {
+  box-shadow: none;
+}
+.jk-page .card-header :is(h2, h3, h4, .card-header-title) {
+  margin: 0;
+  padding: 0;
+  font-size: 20px;
+  line-height: 24px;
+}
+.jk-page .card-header.collapsible-header:not(:first-child) {
+  border-top: 1px solid var(--jk-line);
+  border-radius: 0;
+}
+.jk-page .card-header.collapsible-header:hover {
+  background-color: var(--jk-surface-high);
+}
+.jk-page .section-summary {
+  margin-top: 2px;
+  color: var(--jk-text-muted);
+  font-family: var(--jk-font-body);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  letter-spacing: 0;
+}
+/* The open/closed marker: a small chevron drawn from two borders, pointing
+   down when the section is closed and up when it is open. */
+.jk-page .collapsible-header::after,
+.jk-page .collapsible-header.is-collapsed::after {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin: 0 6px 4px 12px;
+  border: solid var(--jk-text-muted);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.jk-page .collapsible-header:not(.is-collapsed)::after {
+  margin-bottom: -4px;
+  transform: rotate(225deg);
+}
+.jk-page .card-content {
+  padding: 16px 20px 20px;
+  color: var(--jk-text);
+}
+
+/* 15. TV SCREEN ----------------------------------------------------------- */
+/* The TV shows the Jereoke art in the middle and a panel in each corner:
+       now playing ............. clock
+       QR code to join ......... up next
+   Every rule starts with "body:has(#logo-container)", which is true only on
+   the TV page. That keeps these rules off the phone pages (the Home page has
+   an #up-next of its own) and outranks the TV page's own <style> block. */
+body:has(#logo-container) {
+  background-color: var(--jk-page);
+}
+body:has(#logo-container) #logo-container .logo {
+  width: min(46vw, 620px);
+  border-radius: 32px;
+  box-shadow: 0 20px 60px rgb(0 0 0 / 50%);
+}
+body:has(#logo-container) #session-name {
+  margin-top: 24px;
+  color: var(--jk-text);
+  font-family: var(--jk-font-heading);
+  font-size: 2rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  text-shadow: none;
+  text-transform: none;
+}
+
+/* What the corner panels have in common. */
+body:has(#logo-container) :is(#now-playing, #clock, #qr-code, #up-next) {
+  border-radius: var(--jk-radius-card);
+  background-color: rgb(34 28 48 / 90%);
+  backdrop-filter: blur(12px);
+  color: var(--jk-text);
+  text-align: left !important;
+  text-shadow: none;
+}
+
+/* Top left: the song and who is singing it. It starts to the right of the
+   small menu button, which stays in the very corner. */
+body:has(#logo-container) #top-container {
+  top: 16px;
+  right: auto;
+  left: 64px;
+  max-width: 60%;
+  padding: 0;
+}
+body:has(#logo-container) #now-playing {
+  /* The singer's line comes second in the markup but reads first. */
+  flex-direction: column-reverse;
+  gap: 2px;
+  padding: 14px 20px;
+}
+body:has(#logo-container) #now-playing:not([style*="none"]) {
+  display: flex !important;
+}
+body:has(#logo-container) :is(#now-playing-song, #up-next-song) {
+  margin: 0 !important;
+  color: var(--jk-amber) !important;
+  font-family: var(--jk-font-heading);
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+body:has(#logo-container) #now-playing > div,
+body:has(#logo-container) #up-next > div {
+  color: var(--jk-pink) !important;
+  font-size: 1rem;
+  font-weight: 500;
+}
+/* The elapsed time sits beside the singer's name rather than under it. */
+body:has(#logo-container) #now-playing br {
+  display: none;
+}
+body:has(#logo-container) #now-playing .timestamp {
+  margin-left: 10px;
+  color: var(--jk-text-muted);
+  font-family: var(--jk-font-body);
+  font-size: 1rem !important;
+}
+
+/* Top right: the clock, when it is switched on. */
+body:has(#logo-container) #ap-container {
+  top: 16px;
+  right: 16px;
+  left: auto;
+  display: block;
+  padding: 0;
+  text-align: right;
+}
+body:has(#logo-container) #clock {
+  margin-bottom: 8px;
+  padding: 12px 18px;
+  font-family: var(--jk-font-body);
+  font-weight: 500;
+}
+
+body:has(#logo-container) #bottom-container {
+  padding: 16px;
+}
+/* Bottom left: the QR code and the address it leads to. */
+body:has(#logo-container) #qr-code {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  max-width: none;
+  padding: 14px 18px 14px 14px;
+}
+body:has(#logo-container) #qr-code:not(:has(.splash-qr-image:not([style*="none"]))):not(:has(.splash-url:not([style*="none"]))) {
+  display: none;
+}
+body:has(#logo-container) #qr-code .splash-qr-image {
+  width: 80px;
+  border-radius: 12px;
+}
+body:has(#logo-container) .splash-join-label {
+  font-size: 1rem;
+  font-weight: 500;
+}
+body:has(#logo-container) #qr-code .splash-url {
+  color: var(--jk-pink);
+  font-size: 0.875rem !important;
+  text-shadow: none;
+}
+
+/* Bottom right: the next song and singer. */
+body:has(#logo-container) #up-next {
+  flex-direction: column-reverse;
+  gap: 2px;
+  max-width: 60%;
+  padding: 14px 20px;
+}
+body:has(#logo-container) #up-next:not([style*="none"]) {
+  display: flex !important;
+}
+/* The singer's line already says "Next singer", so "Up next:" is not needed. */
+body:has(#logo-container) #up-next > b {
+  display: none;
+}
+body:has(#logo-container) #up-next > div b {
+  color: var(--jk-pink) !important;
+  font-weight: 500;
+}
+
+/* The "click to allow video" prompt. */
+body:has(#logo-container) #permissions-modal-content {
+  max-width: 520px;
+  padding: 24px !important;
+  border-radius: var(--jk-radius-card);
+  background-color: var(--jk-surface-high);
+}
+body:has(#logo-container) #permissions-button {
+  padding: 12px 28px;
+  background-color: var(--jk-amber);
+  color: var(--jk-on-amber);
+  font-size: 16px;
+}
+
+/* 16. LEADERBOARD PAGE ---------------------------------------------------- */
+/* First place is amber and second is pink; the score singers are ranked by
+   is the heaviest figure in the row. */
+.jk-page .leaderboard-table td:first-child {
+  color: var(--jk-text-muted);
+  font-weight: 500;
+}
+.jk-page .leaderboard-table tbody tr:nth-child(1) td:first-child,
+.jk-page .leaderboard-table tbody tr:nth-child(1) td:nth-child(3) {
+  color: var(--jk-amber);
+}
+.jk-page .leaderboard-table tbody tr:nth-child(2) td:first-child {
+  color: var(--jk-pink);
+}
+.jk-page .leaderboard-table td:nth-child(3) {
+  font-weight: 600 !important;
+}
+.jk-page .leaderboard-table td:nth-child(n + 4) {
+  color: var(--jk-text-muted);
+}
+/* Columns size to what is in them, so a name is never split mid-word. */
+.jk-page .leaderboard-table {
+  table-layout: auto;
+  margin-bottom: 28px;
+}
+.jk-page .leaderboard-table :is(th, td) {
+  white-space: nowrap;
+}
+.jk-page .leaderboard-table :is(th, td):nth-child(2) {
+  width: 100%;
+  max-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* A note inside a page (such as "scores are off"), as opposed to a pop-up
+   message: a quiet card, with no shadow. */
+.jk-page .box .notification {
+  border-radius: var(--jk-radius-card);
+  background-color: var(--jk-surface-high);
+  color: var(--jk-text);
+  box-shadow: none;
+}
+.jk-page .box .notification a {
+  color: var(--jk-pink);
+  text-decoration: underline;
+}

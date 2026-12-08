@@ -784,8 +784,8 @@ const UI_SCALE_TARGETS = [
   // The logo and session name scale as one column: scaled apart, each grows
   // about its own centre and the two overlap.
   { selector: '#logo-container > div', origin: null },
-  { selector: '#top-container', origin: 'top right' },
-  { selector: '#ap-container', origin: 'top left' },
+  { selector: '#top-container', origin: 'top left' },
+  { selector: '#ap-container', origin: 'top right' },
   { selector: '#qr-code', origin: 'bottom left' },
   { selector: '#up-next', origin: 'bottom right' },
   { selector: '#dvd', origin: null },
@@ -793,7 +793,7 @@ const UI_SCALE_TARGETS = [
   { selector: '#score-number-text', origin: null },
   { selector: '#score-review-text', origin: null },
   { selector: '#splash-notification', origin: 'top left' },
-  { selector: '#clock', origin: 'top left' },
+  { selector: '#clock', origin: 'top right' },
 ];
 
 // ?scale= overrides the stored preference for this screen only, so a second
