@@ -83,6 +83,9 @@ function showSpinningReels(scoreNumber, howMany = 2) {
 async function landReelsOn(scoreNumber, text) {
   const isANumber = /^[0-9]+$/.test(text);
   if (!isANumber) {
+    // Shown when a number would have finished rolling, so it lands on the
+    // drum roll's final hit just as a score does.
+    await wait(REEL_LANDING_MS);
     scoreNumber.textContent = text;
     return;
   }
@@ -97,11 +100,16 @@ async function landReelsOn(scoreNumber, text) {
     // rolls the strip's full length before it stops.
     strip.lastElementChild.textContent = digit;
     const restingPlace = reelOffset(NUMBERS_ON_A_STRIP - 1);
+    // Where the spin has got to right now, so the roll carries on from there
+    // and does not jump back to the top first.
+    const spinningPosition = getComputedStyle(strip).transform;
+    const rollFrom =
+      spinningPosition && spinningPosition !== "none" ? spinningPosition : reelOffset(0);
     strip.classList.remove("is-spinning");
     strip.style.transform = restingPlace;
     // Roll to a stop. (Older browsers without animate() just snap to it.)
     if (strip.animate) {
-      strip.animate([{ transform: reelOffset(0) }, { transform: restingPlace }], {
+      strip.animate([{ transform: rollFrom }, { transform: restingPlace }], {
         duration: REEL_LANDING_MS,
         easing: "cubic-bezier(0.2, 0.8, 0.2, 1)",
       });

@@ -152,9 +152,25 @@ describe("the spinning digits", () => {
   it("replaces the reels with a dash when there is no score", async () => {
     const scoreNumber = document.createElement("div");
     showSpinningReels(scoreNumber);
-    await landReelsOn(scoreNumber, "--");
+    await land(scoreNumber, "--");
     expect(scoreNumber.textContent).toBe("--");
     expect(scoreNumber.children).toHaveLength(0);
+  });
+
+  it("shows the dash when a score would have stopped rolling, not before", async () => {
+    vi.useFakeTimers();
+    try {
+      const scoreNumber = document.createElement("div");
+      showSpinningReels(scoreNumber);
+      const landing = landReelsOn(scoreNumber, "--");
+      vi.advanceTimersByTime(499);
+      expect(scoreNumber.textContent).not.toBe("--");
+      vi.advanceTimersByTime(1);
+      await landing;
+      expect(scoreNumber.textContent).toBe("--");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 
