@@ -789,9 +789,9 @@ const UI_SCALE_TARGETS = [
   { selector: '#qr-code', origin: 'bottom left' },
   { selector: '#up-next', origin: 'bottom right' },
   { selector: '#dvd', origin: null },
-  { selector: '#your-score-text', origin: null },
-  { selector: '#score-number-text', origin: null },
-  { selector: '#score-review-text', origin: null },
+  // The score screen is not here: it fills the whole screen at any size
+  // already (see "Score screen" in jereoke.css), so scaling it up again would
+  // push its words off the edges.
   { selector: '#splash-notification', origin: 'top left' },
   { selector: '#clock', origin: 'top right' },
 ];

@@ -26,6 +26,10 @@
       noScore: {{ _('Sing a little more to get a score!') | tojson }},
       {# MSG: Shown on the score screen when a singer beats their best score #}
       newPersonalBest: {{ _('New personal best!') | tojson }},
+      {# MSG: Label over the first microphone's score on the score screen after a duet #}
+      mic1: {{ _('Mic 1') | tojson }},
+      {# MSG: Label over the second microphone's score on the score screen after a duet #}
+      mic2: {{ _('Mic 2') | tojson }},
       unsupportedBrowser: {{ _('This browser is not fully supported. You may experience streaming issues. Please use Chrome/Safari/Firefox/Edge for best results.') | tojson }},
     },
     scorePhrasesUrl: "{{ url_for('splash.get_score_phrases') }}",

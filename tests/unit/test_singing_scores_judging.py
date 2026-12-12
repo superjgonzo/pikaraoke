@@ -121,8 +121,32 @@ class TestScoreRecording:
     def test_scores_the_busier_mic(self, tmp_path):
         sung = melody(C_MAJOR_RUN, 60)
         idle = np.zeros_like(sung)
-        assert score_recording(write_wav(tmp_path / "r.wav", sung, idle), "C").channel == "left"
-        assert score_recording(write_wav(tmp_path / "l.wav", idle, sung), "C").channel == "right"
+        on_the_left = score_recording(write_wav(tmp_path / "r.wav", sung, idle), "C")
+        on_the_right = score_recording(write_wav(tmp_path / "l.wav", idle, sung), "C")
+        assert (on_the_left.singer.channel, on_the_left.second_mic) == ("left", None)
+        assert (on_the_right.singer.channel, on_the_right.second_mic) == ("right", None)
+
+    def test_two_singers_are_a_duet_scored_per_mic(self, tmp_path):
+        in_key = melody(C_MAJOR_RUN, 60)
+        out_of_key = melody([61, 63, 66, 68, 70], 60)  # only black keys: not in C
+        scores = score_recording(write_wav(tmp_path / "duet.wav", in_key, out_of_key), "C")
+        # Mic 1 (left) is the one that counts for the person who queued.
+        assert scores.singer.channel == "left"
+        assert scores.second_mic.channel == "right"
+        assert scores.singer.in_key > scores.second_mic.in_key
+
+    def test_a_duet_survives_mics_set_to_different_volumes(self, tmp_path):
+        loud = melody(C_MAJOR_RUN, 60)
+        quieter = melody([67, 69, 71, 72], 60) * 0.3  # about 10 dB lower
+        scores = score_recording(write_wav(tmp_path / "duet.wav", loud, quieter), "C")
+        assert scores.second_mic is not None
+
+    def test_one_singer_leaking_into_the_other_mic_is_not_a_duet(self, tmp_path):
+        sung = melody(C_MAJOR_RUN, 60)
+        leak = sung * 0.03  # the same voice, about 30 dB quieter, from across the room
+        scores = score_recording(write_wav(tmp_path / "solo.wav", sung, leak), "C")
+        assert scores.singer.channel == "left"
+        assert scores.second_mic is None
 
 
 class TestKeys:

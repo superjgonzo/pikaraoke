@@ -83,7 +83,7 @@ def track_pitch(samples: np.ndarray, sample_rate: int) -> np.ndarray:
     frames = np.lib.stride_tricks.sliding_window_view(samples, frame_length)[::step]
     pitch = np.full(len(frames), np.nan)
 
-    loud_frames = np.flatnonzero(_is_loud_enough(frames[:, :window]))
+    loud_frames = np.flatnonzero(_loudness_db(frames[:, :window]) > _SILENCE_DB)
     for start in range(0, len(loud_frames), _FRAMES_PER_BATCH):
         batch = loud_frames[start : start + _FRAMES_PER_BATCH]
         pitch[batch] = _pitch_of_frames(
@@ -92,11 +92,32 @@ def track_pitch(samples: np.ndarray, sample_rate: int) -> np.ndarray:
     return _remove_glitches(pitch)
 
 
-def _is_loud_enough(windows: np.ndarray) -> np.ndarray:
-    """True for each frame loud enough to possibly be singing."""
-    loudness = np.sqrt(np.mean(windows**2, axis=1))
-    loudness_db = 20 * np.log10(np.maximum(loudness, 1e-10))
-    return loudness_db > _SILENCE_DB
+def loudness_per_frame(samples: np.ndarray, sample_rate: int) -> np.ndarray:
+    """How loud each frame is, in decibels, lined up with track_pitch's frames
+    (one every 10 ms), so the two can be compared frame by frame."""
+    step = round(FRAME_STEP_SECONDS * sample_rate)
+    window = round(_WINDOW_SECONDS * sample_rate)
+    longest_period = math.ceil(sample_rate / _LOWEST_VOICE_HZ)
+    frame_length = window + longest_period + 1
+    if samples.size < frame_length:
+        return np.full(0, -np.inf)
+    frames = np.lib.stride_tricks.sliding_window_view(samples, frame_length)[::step]
+    return _loudness_db(frames[:, :window])
+
+
+def _loudness_db(windows: np.ndarray) -> np.ndarray:
+    """The loudness of each frame, in decibels (0 is the loudest possible).
+
+    Works through the frames a batch at a time. The frames overlap, so all of
+    them at once would be a copy of the song many times over: hundreds of MB
+    for a five-minute song, which a Raspberry Pi needs for the video.
+    """
+    loudness_db = np.empty(len(windows))
+    for start in range(0, len(windows), _FRAMES_PER_BATCH):
+        batch = windows[start : start + _FRAMES_PER_BATCH].astype(np.float64)
+        loudness = np.sqrt(np.mean(batch**2, axis=1))
+        loudness_db[start : start + _FRAMES_PER_BATCH] = 20 * np.log10(np.maximum(loudness, 1e-10))
+    return loudness_db
 
 
 def _pitch_of_frames(

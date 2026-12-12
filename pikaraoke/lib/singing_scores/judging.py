@@ -20,12 +20,15 @@ from pikaraoke.lib.singing_scores.pitch import (
     FRAME_STEP_SECONDS,
     Note,
     find_notes,
+    loudness_per_frame,
     track_pitch,
 )
 
 # Bump whenever a rule or number below changes, so stored scores record which
 # version of the rules produced them.
-SCORER_VERSION = 1
+#   1: the first rules.
+#   2: duets scored per mic, and the other singer's leak ignored.
+SCORER_VERSION = 2
 
 # How much each part counts towards the total.
 WEIGHTS = {"in_key": 40, "intonation": 35, "participation": 25}
@@ -48,6 +51,13 @@ _SHARE_SUNG_WORTH_100 = 0.45
 
 # Less singing than this is not enough to judge fairly, so there is no score.
 _MIN_SECONDS_SUNG = 15.0
+
+# Each mic also picks up, much more quietly, whoever is singing into the other
+# one. A mic's sound only counts as its own singer while it is no more than
+# this much quieter than the other mic. A singer's own mic, held at the mouth,
+# is usually 25-30 dB louder than the leak, so this leaves room for the two
+# mics' gain knobs being set differently.
+_LEAK_FROM_OTHER_MIC_DB = 18.0
 
 
 @dataclass(frozen=True)
@@ -75,11 +85,26 @@ class PerformanceScore:
         return "D"
 
 
-def score_recording(path: str, song_key: str | None, transpose: int = 0) -> PerformanceScore:
-    """Score a microphone recording.
+@dataclass(frozen=True)
+class RecordingScores:
+    """The scores from one song's recording.
 
-    With one mic per channel, the channel with the most singing is the one the
-    singer used; any other is a mic left switched on in someone's hand.
+    singer: the score that counts for the person who queued the song.
+    second_mic: in a duet, the other mic's score. It is shown on screen but not
+        saved, because PiKaraoke doesn't know who was holding that mic.
+    """
+
+    singer: PerformanceScore
+    second_mic: PerformanceScore | None = None
+
+
+def score_recording(path: str, song_key: str | None, transpose: int = 0) -> RecordingScores:
+    """Score a microphone recording, one mic per channel.
+
+    If both mics had someone singing, it was a duet: each mic gets its own
+    score, and mic 1's (the left channel's) counts for the person who queued the
+    song. Otherwise the mic with the most singing is the singer's, and any other
+    is a mic left switched on in someone's hand.
 
     Args:
         path: The WAV recording.
@@ -89,17 +114,49 @@ def score_recording(path: str, song_key: str | None, transpose: int = 0) -> Perf
     channels, sample_rate = read_wav(path)
     recording_seconds = channels.shape[1] / sample_rate
 
-    pitch_per_channel = [track_pitch(channel, sample_rate) for channel in channels]
-    seconds_sung_per_channel = [seconds_of_singing(pitch) for pitch in pitch_per_channel]
-    busiest = int(np.argmax(seconds_sung_per_channel))
+    # Step 1: the pitch sung into each mic, without the other singer's leak.
+    pitch_per_channel = _pitch_of_each_singer(channels, sample_rate)
 
-    return judge_pitch_track(
-        pitch_per_channel[busiest],
-        recording_seconds,
-        song_key,
-        transpose,
-        mic_channel=_channel_name(busiest, len(channels)),
-    )
+    def judge(index: int) -> PerformanceScore:
+        return judge_pitch_track(
+            pitch_per_channel[index],
+            recording_seconds,
+            song_key,
+            transpose,
+            mic_channel=_channel_name(index, len(channels)),
+        )
+
+    # Step 2: a duet if both mics had enough singing to judge.
+    seconds_sung_per_channel = [seconds_of_singing(pitch) for pitch in pitch_per_channel]
+    mics_with_singing = [s for s in seconds_sung_per_channel if s >= _MIN_SECONDS_SUNG]
+    if len(channels) == 2 and len(mics_with_singing) == 2:
+        return RecordingScores(singer=judge(0), second_mic=judge(1))
+
+    # Step 3: otherwise a solo, on whichever mic had the most singing.
+    busiest = int(np.argmax(seconds_sung_per_channel))
+    return RecordingScores(singer=judge(busiest))
+
+
+def _pitch_of_each_singer(channels: np.ndarray, sample_rate: int) -> list[np.ndarray]:
+    """Each channel's pitch track, keeping only what its own singer sang.
+
+    With two mics, a moment on one mic only counts when that mic isn't far
+    quieter than the other. If it is, that sound is the other singer leaking in.
+    """
+    pitch_per_channel = [track_pitch(channel, sample_rate) for channel in channels]
+    if len(channels) != 2:
+        return pitch_per_channel
+
+    loudness = [loudness_per_frame(channel, sample_rate) for channel in channels]
+    for this_mic, other_mic in ((0, 1), (1, 0)):
+        pitch = pitch_per_channel[this_mic].copy()
+        frames = min(len(pitch), len(loudness[this_mic]), len(loudness[other_mic]))
+        far_quieter = loudness[this_mic][:frames] < (
+            loudness[other_mic][:frames] - _LEAK_FROM_OTHER_MIC_DB
+        )
+        pitch[:frames][far_quieter] = np.nan
+        pitch_per_channel[this_mic] = pitch
+    return pitch_per_channel
 
 
 def judge_pitch_track(
