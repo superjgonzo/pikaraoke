@@ -27,16 +27,20 @@ SR = 16000
 SONG = "/songs/Song---aaaaaaaaaaa.mp4"
 
 
-def sung_wav(path: str) -> None:
+def sung_wav(path: str, duet: bool = False) -> None:
     """What pw-record would leave behind: 32 s of in-key notes on the left mic
-    (a C major scale, 8 times over, half a second per note)."""
+    (a C major scale, 8 times over, half a second per note). With duet, the
+    right mic sings the scale too, from the top down."""
     t = np.arange(int(0.5 * SR)) / SR
-    notes = [
-        0.3 * np.sin(2 * np.pi * 440 * 2 ** ((m - 69) / 12) * t)
-        for m in [60, 62, 64, 65, 67, 69, 71, 72] * 8
-    ]
-    left = np.concatenate(notes)
-    pcm = (np.stack([left, np.zeros_like(left)], axis=1) * 32767).astype("<i2")
+
+    def scale(notes: list[int]) -> np.ndarray:
+        return np.concatenate(
+            [0.3 * np.sin(2 * np.pi * 440 * 2 ** ((m - 69) / 12) * t) for m in notes * 8]
+        )
+
+    left = scale([60, 62, 64, 65, 67, 69, 71, 72])
+    right = scale([72, 71, 69, 67, 65, 64, 62, 60]) if duet else np.zeros_like(left)
+    pcm = (np.stack([left, right], axis=1) * 32767).astype("<i2")
     with wave.Wave_write(path) as wav:
         wav.setnchannels(2)
         wav.setsampwidth(2)
@@ -47,9 +51,10 @@ def sung_wav(path: str) -> None:
 class FakeRecorder:
     """Stands in for subprocess.Popen: records the command, writes the WAV on stop."""
 
-    def __init__(self, exits_early: bool = False):
+    def __init__(self, exits_early: bool = False, duet: bool = False):
         self.commands: list[list[str]] = []
         self.exits_early = exits_early
+        self.duet = duet
 
     def __call__(self, cmd, **_kwargs):
         self.commands.append(cmd)
@@ -59,7 +64,7 @@ class FakeRecorder:
 
         def on_signal(sig):
             assert sig == signal.SIGINT
-            sung_wav(cmd[-1])
+            sung_wav(cmd[-1], duet=self.duet)
 
         process.send_signal.side_effect = on_signal
         return process
@@ -221,6 +226,21 @@ class TestScoringController:
         assert result["grade"] == "S"
         stored = scores.get(history.current_play_id)
         assert (stored["total"], stored["mic_channel"]) == (100, "left")
+        assert result["second_mic"] is None
+
+    def test_a_duet_shows_both_mics_and_saves_mic_1(
+        self, controller, events, history, db, scores, fake_pw_record
+    ):
+        fake_pw_record.duet = True
+        song_id = start_performance(events, history, db)
+        scores.set_song_key(song_id, "C")
+
+        result = controller.finish()
+
+        assert result["total"] == 100
+        assert result["second_mic"]["total"] == 100
+        # Only mic 1's score is saved; nobody is known to have held mic 2.
+        assert scores.get(history.current_play_id)["mic_channel"] == "left"
 
     def test_recording_is_deleted_after_scoring(self, controller, events, history, db, tmp_path):
         start_performance(events, history, db)

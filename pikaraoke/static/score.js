@@ -169,6 +169,45 @@ function resolveScoreDisplay(realScore) {
   return { value, text: String(value).padStart(2, "0"), ...data };
 }
 
+// ---- Duets ------------------------------------------------------------------
+
+// What to show for the server's answer: one score, or two after a duet (mic 1
+// first). Only mic 1's score can be a personal best: it is the one saved.
+function scoresToShow(realScore) {
+  const firstMic = resolveScoreDisplay(realScore);
+  const secondMic = realScore?.second_mic;
+  if (!secondMic) {
+    return [firstMic];
+  }
+  return [firstMic, resolveScoreDisplay({ ...secondMic, personal_best: false })];
+}
+
+// The score that sets the cheer: the higher one, or mic 1's on a tie.
+function higherOf(shown) {
+  const valueOf = (score) => score.value ?? -1;
+  return shown.reduce((best, score) => (valueOf(score) > valueOf(best) ? score : best));
+}
+
+// Split the score area into two labelled numbers, each with spinning reels.
+// Returns the two number elements, mic 1's first.
+function showDuetNumbers(scoreNumber, labels) {
+  scoreNumber.replaceChildren();
+  scoreNumber.classList.add("is-duet");
+  return labels.map((labelText) => {
+    const part = document.createElement("div");
+    part.className = "score-duet-part";
+    const label = document.createElement("div");
+    label.className = "score-duet-label";
+    label.textContent = labelText;
+    const number = document.createElement("div");
+    number.className = "score-duet-number";
+    showSpinningReels(number);
+    part.append(label, number);
+    scoreNumber.appendChild(part);
+    return number;
+  });
+}
+
 // The drum roll sound is this long, and ends on a hit.
 const DRUM_ROLL_MS = 4100;
 
@@ -194,19 +233,34 @@ async function startScore(staticPath, realScorePromise = Promise.resolve(undefin
   }
 
   // Step 1: show the screen with the numbers already spinning, quietly.
+  scoreNumber.classList.remove("is-duet");
   showSpinningReels(scoreNumber);
   scoreElement.show();
 
   // Step 2: wait for the score. Nobody knows how long judging will take, so
   // the drum roll does not start until the answer is in. That way the roll's
   // final hit always lands on the reveal. (With scoring off this is instant.)
-  const finalScore = resolveScoreDisplay(await realScorePromise);
+  // After a duet, the one spinning number becomes two, one per mic.
+  const shown = scoresToShow(await realScorePromise);
+  const isDuet = shown.length === 2;
+  const numbers = isDuet
+    ? showDuetNumbers(scoreNumber, [
+        PikaraokeConfig.translations.mic1,
+        PikaraokeConfig.translations.mic2,
+      ])
+    : [scoreNumber];
+  const finalScore = higherOf(shown);
 
   // Step 3: the drum roll, with the reels stopping on its final hit.
   drums.volume = 0.3;
   drums.play().catch((e) => console.log("Drum roll blocked", e));
   await wait(DRUM_ROLL_MS - REEL_LANDING_MS);
-  await landReelsOn(scoreNumber, finalScore.text);
+  await Promise.all(shown.map((score, i) => landReelsOn(numbers[i], score.text)));
+
+  // In a duet, light up the winner (nobody on a tie).
+  if (isDuet && shown[0].value !== shown[1].value) {
+    numbers[shown.indexOf(finalScore)].parentElement.classList.add("is-higher");
+  }
 
   // Step 4: the verdict.
   if (finalScore.value === null) {
