@@ -3,14 +3,20 @@
 from flask import jsonify
 from flask_smorest import Blueprint
 
+from pikaraoke.lib.auth import public
 from pikaraoke.lib.current_app import broadcast_event, get_karaoke_instance
 
 controller_bp = Blueprint("controller", __name__)
 
 
 @controller_bp.route("/api/skip", methods=["POST"])
+@public
 def skip():
-    """Skip the playing song, or drop the song cued to start when autoplay is off."""
+    """Skip the playing song, or drop the song cued to start when autoplay is off.
+
+    Open to everyone, not just the host: a singer who only wanted to sing a
+    little of a song can end it themselves.
+    """
     k = get_karaoke_instance()
     # Fade the splash video only when one is playing; a cued song has no player to stop.
     if k.playback_controller.is_playing:

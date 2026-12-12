@@ -18,6 +18,7 @@ EXPECTED_PUBLIC_ENDPOINTS = {
     "auth_api.login",
     "bg_music.bg_music",
     "bg_music.bg_playlist",
+    "controller.skip",
     "files.browse",
     "home.home",
     "images.logo",
@@ -138,7 +139,7 @@ class TestSpec:
         assert spec["paths"]["/api/get_queue"]["get"]["security"] == []
 
     def test_a_host_only_operation_inherits_it(self, spec):
-        assert "security" not in spec["paths"]["/api/skip"]["post"]
+        assert "security" not in spec["paths"]["/api/pause"]["post"]
 
     def test_every_documented_operation_matches_its_marker(self, spec, real_app):
         for rule in real_app.url_map.iter_rules():

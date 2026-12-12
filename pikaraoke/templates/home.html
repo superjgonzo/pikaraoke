@@ -473,13 +473,12 @@
 		</div>
 	</div>
 
-	{# Playing state: the control box. #}
+	{# Playing state: the control box. Skip is for everyone, so a singer who only
+	   wanted a verse can end their own song. The other controls are the host's. #}
 	<div id="focus-playing" style="display: none">
-		{% if admin %}
-		{# The controls sit in their own dark box; the faders toggle expands the key
-		   and mic panels within that same box. #}
 		<div class="box has-background-dark mt-3">
 			<div class="focus-transport">
+				{% if admin %}
 				{# MSG: Button to restart the current song from the beginning. #}
 				<button title="{{ _('Restart song') }}" id="restart" class="button">
 					<span class="icon"><i class="ph ph-arrow-counter-clockwise"></i></span><span>{% trans %}Restart{% endtrans %}</span>
@@ -493,37 +492,40 @@
 					{# MSG: Button to carry on playing a paused song. #}
 					<span class="when-paused">{% trans %}Play{% endtrans %}</span>
 				</button>
+				{% endif %}
 				{# MSG: Button to stop the current song and move to the next one. #}
 				<button title="{{ _('Stop current song') }}" id="skip" class="button">
 					<span class="icon"><i class="ph ph-skip-forward"></i></span><span>{% trans %}Skip{% endtrans %}</span>
 				</button>
 			</div>
+			{% if admin %}
 			<div class="focus-volume">
 				<span class="icon"><i id="vol-down" class="ph ph-speaker-low"></i></span>
 				<input type="range" min="0" max="1" value="{{ volume|default(0.85) }}" step="0.025" id="volume-slider" />
 				<span class="icon"><i id="vol-up" class="ph ph-speaker-high"></i></span>
 			</div>
 			{{ advanced_panel() }}
+			{% endif %}
 		</div>
-		{% endif %}
 	</div>
 
 	{# Not-playing-yet state (autoplay off): Start and Skip up front, with the key
 	   inline because Start plays in it. No Restart - nothing has played to restart.
 	   The data-gate wrappers are the seam for a later owner-start flip (a server
-	   change, not a re-layout): Start and Change Key widen to the song's owner,
-	   Skip stays admin. #}
-	{% if admin %}
+	   change, not a re-layout): Start and Change Key widen to the song's owner.
+	   Skip is for everyone. #}
 	<div id="focus-pending" style="display: none">
 		<div class="box has-background-dark mt-3">
 			<div class="focus-pending-actions is-flex is-align-items-center is-justify-content-space-between">
 				<div class="buttons mb-0">
+					{% if admin %}
 					<div class="focus-gate" data-gate="start">
 						{# MSG: Button that starts the song waiting to play. #}
 						<button id="start-song" class="button is-primary">
 							<span class="icon"><i class="ph ph-play"></i></span><span>{% trans %}Start{% endtrans %}</span>
 						</button>
 					</div>
+					{% endif %}
 					<div class="focus-gate" data-gate="skip">
 						{# MSG: Button that drops the waiting song without playing it. #}
 						<button id="pending-skip" class="button">
@@ -533,10 +535,11 @@
 				</div>
 			</div>
 
+			{% if admin %}
 			{{ advanced_panel(prefix="pending-", gated=true) }}
+			{% endif %}
 		</div>
 	</div>
-	{% endif %}
 	</div>{# end of #focus-card #}
 
 	{# The idle ways-in: a reflection of the navbar's three routes, shown only when
