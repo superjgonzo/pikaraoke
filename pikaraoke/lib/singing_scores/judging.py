@@ -26,7 +26,9 @@ from pikaraoke.lib.singing_scores.pitch import (
 
 # Bump whenever a rule or number below changes, so stored scores record which
 # version of the rules produced them.
-SCORER_VERSION = 1
+#   1: the first rules.
+#   2: duets scored per mic, and the other singer's leak ignored.
+SCORER_VERSION = 2
 
 # How much each part counts towards the total.
 WEIGHTS = {"in_key": 40, "intonation": 35, "participation": 25}

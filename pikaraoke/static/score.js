@@ -195,12 +195,12 @@ function showDuetNumbers(scoreNumber, labels) {
   scoreNumber.classList.add("is-duet");
   return labels.map((labelText) => {
     const part = document.createElement("div");
-    part.className = "score-duet-part";
+    part.className = "score-duet-part is-flex is-flex-direction-column is-align-items-center";
     const label = document.createElement("div");
     label.className = "score-duet-label";
     label.textContent = labelText;
     const number = document.createElement("div");
-    number.className = "score-duet-number";
+    number.className = "score-duet-number is-flex";
     showSpinningReels(number);
     part.append(label, number);
     scoreNumber.appendChild(part);

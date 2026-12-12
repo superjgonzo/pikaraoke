@@ -102,13 +102,22 @@ def loudness_per_frame(samples: np.ndarray, sample_rate: int) -> np.ndarray:
     if samples.size < frame_length:
         return np.full(0, -np.inf)
     frames = np.lib.stride_tricks.sliding_window_view(samples, frame_length)[::step]
-    return _loudness_db(frames[:, :window].astype(np.float64))
+    return _loudness_db(frames[:, :window])
 
 
 def _loudness_db(windows: np.ndarray) -> np.ndarray:
-    """The loudness of each frame, in decibels (0 is the loudest possible)."""
-    loudness = np.sqrt(np.mean(windows**2, axis=1))
-    return 20 * np.log10(np.maximum(loudness, 1e-10))
+    """The loudness of each frame, in decibels (0 is the loudest possible).
+
+    Works through the frames a batch at a time. The frames overlap, so all of
+    them at once would be a copy of the song many times over: hundreds of MB
+    for a five-minute song, which a Raspberry Pi needs for the video.
+    """
+    loudness_db = np.empty(len(windows))
+    for start in range(0, len(windows), _FRAMES_PER_BATCH):
+        batch = windows[start : start + _FRAMES_PER_BATCH].astype(np.float64)
+        loudness = np.sqrt(np.mean(batch**2, axis=1))
+        loudness_db[start : start + _FRAMES_PER_BATCH] = 20 * np.log10(np.maximum(loudness, 1e-10))
+    return loudness_db
 
 
 def _pitch_of_frames(
