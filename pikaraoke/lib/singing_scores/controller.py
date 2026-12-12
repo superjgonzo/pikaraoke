@@ -34,7 +34,7 @@ from pikaraoke.lib.karaoke_database import KaraokeDatabase
 from pikaraoke.lib.play_history_manager import PlayHistoryManager
 from pikaraoke.lib.preference_manager import PreferenceManager
 from pikaraoke.lib.singing_scores.audio import decode_to_mono
-from pikaraoke.lib.singing_scores.judging import score_recording
+from pikaraoke.lib.singing_scores.judging import PerformanceScore, score_recording
 from pikaraoke.lib.singing_scores.keys import KEY_SAMPLE_RATE, detect_key
 from pikaraoke.lib.singing_scores.recorder import MicRecorder, delete_recording
 from pikaraoke.lib.singing_scores.storage import ScoreManager
@@ -152,15 +152,18 @@ class ScoringController:
         # Step 3: score it, against the song's key if we know it.
         song_key = self._known_key_of(song_file)
         try:
-            score = self._run_in_thread(score_recording, (recording, song_key, transpose))
+            scores = self._run_in_thread(score_recording, (recording, song_key, transpose))
         except _UNREADABLE_RECORDING as error:
             logging.error(f"Could not score the recording: {error}")
             return None
         finally:
             delete_recording(recording)
+        score = scores.singer
         logging.info(
             f"Scored {singer} on {song_file}: {score.total} (key {song_key}, {transpose:+d})"
         )
+        if scores.second_mic:
+            logging.info(f"Duet: the second mic scored {scores.second_mic.total}")
 
         # Step 4: save it, and check it against the singer's earlier best.
         is_personal_best = False
@@ -168,14 +171,12 @@ class ScoringController:
             self._scores.save(play_id, score)
             is_personal_best = self._beats_previous_best(singer, play_id, score.total)
 
-        return {
-            "total": score.total,
-            "grade": score.grade,
-            "in_key": score.in_key,
-            "intonation": score.intonation,
-            "participation": score.participation,
-            "personal_best": is_personal_best,
-        }
+        # Step 5: what the score screen shows. The second mic's score is only
+        # shown: nobody is known to have held that mic, so it isn't saved.
+        for_the_screen = _parts_of(score)
+        for_the_screen["personal_best"] = is_personal_best
+        for_the_screen["second_mic"] = _parts_of(scores.second_mic) if scores.second_mic else None
+        return for_the_screen
 
     def _beats_previous_best(self, singer: str | None, play_id: int, total: int | None) -> bool:
         """Whether this score beats everything the singer scored before it."""
@@ -273,3 +274,14 @@ def _played_mp3_in_zip(names_in_zip: list[str]) -> str:
 
 def _has_extension(file_name: str, extension: str) -> bool:
     return os.path.splitext(file_name)[1].casefold() == extension
+
+
+def _parts_of(score: PerformanceScore) -> dict:
+    """One score's numbers, as the score screen reads them."""
+    return {
+        "total": score.total,
+        "grade": score.grade,
+        "in_key": score.in_key,
+        "intonation": score.intonation,
+        "participation": score.participation,
+    }

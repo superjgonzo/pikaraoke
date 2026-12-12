@@ -28,7 +28,8 @@ function loadScoreJs(socket) {
     "PikaraokeConfig",
     "scoreReviews",
     `${readFileSync(SCORE_JS, "utf8")}
-     return { resolveScoreDisplay, requestRealScore, showSpinningReels, landReelsOn };`,
+     return { resolveScoreDisplay, requestRealScore, showSpinningReels, landReelsOn,
+              scoresToShow, higherOf, showDuetNumbers };`,
   );
   return factory(socket, PikaraokeConfig, scoreReviews);
 }
@@ -154,5 +155,35 @@ describe("the spinning digits", () => {
     await landReelsOn(scoreNumber, "--");
     expect(scoreNumber.textContent).toBe("--");
     expect(scoreNumber.children).toHaveLength(0);
+  });
+});
+
+describe("duets", () => {
+  const { scoresToShow, higherOf, showDuetNumbers } = loadScoreJs({});
+
+  it("shows one score after a solo", () => {
+    expect(scoresToShow({ total: 70, second_mic: null })).toHaveLength(1);
+  });
+
+  it("shows both mics after a duet, mic 1 first", () => {
+    const shown = scoresToShow({ total: 40, personal_best: true, second_mic: { total: 81 } });
+    expect(shown.map((score) => score.text)).toEqual(["40", "81"]);
+    expect(shown[0].review).toBe("New best!");
+  });
+
+  it("cheers for the higher score, and for mic 1 on a tie", () => {
+    const duet = scoresToShow({ total: 40, second_mic: { total: 81 } });
+    expect(higherOf(duet).value).toBe(81);
+    const tie = scoresToShow({ total: 60, second_mic: { total: 60 } });
+    expect(higherOf(tie)).toBe(tie[0]);
+  });
+
+  it("splits the score area into two spinning numbers", () => {
+    const scoreNumber = document.createElement("div");
+    const numbers = showDuetNumbers(scoreNumber, ["Mic 1", "Mic 2"]);
+    expect(numbers).toHaveLength(2);
+    expect([...scoreNumber.querySelectorAll(".score-duet-label")].map((l) => l.textContent))
+      .toEqual(["Mic 1", "Mic 2"]);
+    expect(numbers[0].querySelectorAll(".is-spinning")).toHaveLength(2);
   });
 });

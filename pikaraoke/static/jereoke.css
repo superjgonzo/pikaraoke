@@ -1434,6 +1434,24 @@ body:has(#logo-container) #score-review-text {
   text-wrap: balance;
 }
 
+/* After a duet: two scores side by side, each under its mic's name, with
+   the higher one in amber. */
+body:has(#logo-container) #score-number-text.is-duet {
+  gap: 12vw;
+}
+.score-duet-label {
+  margin-bottom: 0.1em;
+  color: var(--jk-text-muted);
+  font-size: 0.16em;
+  font-weight: 600;
+}
+.score-duet-number {
+  font-size: 0.75em;
+}
+.score-duet-part.is-higher .score-duet-number {
+  color: var(--jk-amber);
+}
+
 /* One spinning digit: a window one number high, and behind it a strip of
    numbers that slides upwards. score.js builds these and stops them. */
 .score-reel {
