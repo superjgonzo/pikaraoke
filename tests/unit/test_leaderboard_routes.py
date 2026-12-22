@@ -55,6 +55,15 @@ def test_guests_can_see_tonight_and_all_time(client, karaoke):
     assert page["scoring_enabled"] is True
 
 
+def test_guests_can_see_the_best_by_song(client, karaoke):
+    karaoke.play_history.get_current_session.return_value = None
+    karaoke.scores.get_leaderboard.return_value = []
+    records = [{"song": "Jolene", "top": [{"singer": "Ana", "total": 90}]}]
+    karaoke.scores.get_song_records.return_value = records
+
+    assert render(client)["song_records"] == records
+
+
 def test_no_session_means_an_empty_tonight(client, karaoke):
     karaoke.play_history.get_current_session.return_value = None
     karaoke.scores.get_leaderboard.return_value = []

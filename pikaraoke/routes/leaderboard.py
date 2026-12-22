@@ -19,7 +19,8 @@ ALL_TIME_MIN_SONGS = 3
 @leaderboard_bp.route("/leaderboard")
 @public
 def leaderboard() -> str:
-    """Singers ranked by their singing scores, tonight and all time."""
+    """Singers ranked by their singing scores, tonight and all time, and who
+    has sung each song best."""
     k = get_karaoke_instance()
     session = k.play_history.get_current_session()
     return render_template(
@@ -31,4 +32,5 @@ def leaderboard() -> str:
         tonight=k.scores.get_leaderboard(session["uuid"]) if session else [],
         all_time=k.scores.get_leaderboard(min_songs=ALL_TIME_MIN_SONGS),
         all_time_min_songs=ALL_TIME_MIN_SONGS,
+        song_records=k.scores.get_song_records(),
     )

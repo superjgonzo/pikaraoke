@@ -158,3 +158,59 @@ class TestSongLeaderboardAndBests:
 
     def test_no_personal_best_yet(self, scores):
         assert scores.get_personal_best("Nobody") is None
+
+
+class TestSongRecords:
+    """Best by song: each song with the singers who scored highest on it."""
+
+    @pytest.fixture
+    def sing(self, db, history, events, scores):
+        """Sing any song (made on first use) and score it."""
+
+        def _sing(singer: str, song: str, total: int | None, reason: str = "complete") -> None:
+            youtube_id = song.lower().replace(" ", "")[:11].ljust(11, "x")
+            path = f"/songs/{song}.mp4"
+            if db.get_song_identity(path)[0] is None:
+                db.insert_songs([{"file_path": path, "youtube_id": youtube_id, "format": "mp4"}])
+            history.record_play(db.get_song_identity(path)[0], youtube_id, singer, song)
+            play_id = history.db.query("SELECT MAX(id) AS id FROM plays")[0]["id"]
+            scores.save(play_id, result(total))
+            events.emit("song_ended", reason)
+
+        return _sing
+
+    def test_each_song_lists_its_best_singers(self, sing, scores):
+        sing("Ana", "Jolene", 70)
+        sing("Ben", "Jolene", 85)
+        sing("Ana", "Toxic", 60)
+        assert scores.get_song_records() == [
+            {"song": "Toxic", "top": [{"singer": "Ana", "total": 60}]},
+            {
+                "song": "Jolene",
+                "top": [{"singer": "Ben", "total": 85}, {"singer": "Ana", "total": 70}],
+            },
+        ]
+
+    def test_a_singer_appears_once_per_song_with_their_best(self, sing, scores):
+        for total in (50, 90, 70):
+            sing("Ana", "Jolene", total)
+        sing("Ben", "Jolene", 80)
+        top = scores.get_song_records()[0]["top"]
+        assert top == [{"singer": "Ana", "total": 90}, {"singer": "Ben", "total": 80}]
+
+    def test_only_the_top_places_are_listed(self, sing, scores):
+        for singer, total in (("Ana", 60), ("Ben", 70), ("Cy", 80), ("Di", 90)):
+            sing(singer, "Jolene", total)
+        top = scores.get_song_records(places=3)[0]["top"]
+        assert [place["singer"] for place in top] == ["Di", "Cy", "Ben"]
+
+    def test_a_tie_goes_to_whoever_sang_it_first(self, sing, scores):
+        sing("Ana", "Jolene", 80)
+        sing("Ben", "Jolene", 80)
+        top = scores.get_song_records()[0]["top"]
+        assert [place["singer"] for place in top] == ["Ana", "Ben"]
+
+    def test_skipped_and_unjudged_songs_do_not_count(self, sing, scores):
+        sing("Ana", "Jolene", 95, reason="skip")
+        sing("Ben", "Jolene", None)
+        assert scores.get_song_records() == []

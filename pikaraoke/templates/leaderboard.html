@@ -58,4 +58,29 @@
 <p>{% trans count=all_time_min_songs %}Sing {{ count }} scored songs to join the all-time board.{% endtrans %}</p>
 {% endif %}
 
+{# Who has sung each song best, most recently sung songs first. #}
+{# MSG: Heading for the list of songs, each with the singers who scored highest on it. #}
+<h2 class="mt-5">{% trans %}Best by song{% endtrans %}</h2>
+{% if song_records %}
+{% for record in song_records %}
+<div class="song-record">
+	<p class="song-record-title has-text-weight-semibold mb-1">{{ record.song }}</p>
+	<table class="table is-fullwidth leaderboard-table mb-4">
+		<tbody>
+			{% for place in record.top %}
+			<tr>
+				<td>{{ loop.index }}</td>
+				<td>{{ place.singer }}</td>
+				<td class="has-text-right">{{ place.total }}</td>
+			</tr>
+			{% endfor %}
+		</tbody>
+	</table>
+</div>
+{% endfor %}
+{% else %}
+{# MSG: Shown when no song has a singing score yet. #}
+<p>{% trans %}No songs scored yet. Each song's best singers will show here.{% endtrans %}</p>
+{% endif %}
+
 {% endblock %}
