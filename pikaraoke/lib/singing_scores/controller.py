@@ -37,7 +37,7 @@ from pikaraoke.lib.singing_scores.audio import decode_to_mono
 from pikaraoke.lib.singing_scores.judging import PerformanceScore, score_recording
 from pikaraoke.lib.singing_scores.keys import KEY_SAMPLE_RATE, detect_key
 from pikaraoke.lib.singing_scores.recorder import MicRecorder, delete_recording
-from pikaraoke.lib.singing_scores.storage import ScoreManager
+from pikaraoke.lib.singing_scores.storage import ScoreManager, together_score
 
 # Problems that mean "this recording can't be scored", rather than a bug.
 _UNREADABLE_RECORDING = (OSError, EOFError, ValueError, wave.Error)
@@ -68,6 +68,7 @@ class ScoringController:
         recorder: MicRecorder,
         get_now_playing: Callable[[], tuple[str | None, str | None, int]],
         get_song_length: Callable[[], int | None] = lambda: None,
+        get_partner: Callable[[], str | None] = lambda: None,
         run_in_thread: Callable = run_in_worker_thread,
         run_in_background: Callable = gevent.spawn,
     ) -> None:
@@ -78,6 +79,8 @@ class ScoringController:
             get_song_length: Returns the playing song's length in seconds, or
                 None if not known. (The recording can be longer: it keeps going
                 while the song is paused.)
+            get_partner: Returns who is singing the song with its singer on
+                mic 2, or None for a solo.
             run_in_thread: Runs number crunching off the event loop. Tests
                 replace it so everything runs in order.
             run_in_background: Starts a background task. Tests replace it too.
@@ -89,6 +92,7 @@ class ScoringController:
         self._recorder = recorder
         self._get_now_playing = get_now_playing
         self._get_song_length = get_song_length
+        self._get_partner = get_partner
         self._run_in_thread = run_in_thread
         self._run_in_background = run_in_background
 
@@ -149,6 +153,7 @@ class ScoringController:
         play_id = self._history.current_play_id
         song_file, singer, transpose = self._get_now_playing()
         song_length = self._get_song_length()
+        partner = self._get_partner()
 
         # Step 2: stop recording.
         recording = self._recorder.stop()
@@ -158,7 +163,9 @@ class ScoringController:
         # Step 3: score it, against the song's key if we know it.
         song_key = self._known_key_of(song_file)
         try:
-            scores = self._run_in_thread(score_recording, (recording, song_key, transpose))
+            scores = self._run_in_thread(
+                score_recording, (recording, song_key, transpose, partner is not None)
+            )
         except _UNREADABLE_RECORDING as error:
             logging.error(f"Could not score the recording: {error}")
             return None
@@ -168,22 +175,38 @@ class ScoringController:
         logging.info(
             f"Scored {singer} on {song_file}: {score.total} (key {song_key}, {transpose:+d})"
         )
-        if scores.second_mic:
-            logging.info(f"Duet: the second mic scored {scores.second_mic.total}")
+        second_mic = scores.second_mic
+        if second_mic:
+            logging.info(f"Duet: {partner or 'the second mic'} scored {second_mic.total}")
 
-        # Step 4: save it, and check it against the singer's earlier best.
+        # Step 4: save the scores, and check each against the singer's
+        # earlier best. Mic 2's is saved only when we know who held it.
         is_personal_best = False
+        partner_is_personal_best = False
         if play_id is not None:
             self._scores.save(play_id, score)
             is_personal_best = self._beats_previous_best(singer, play_id, score.total)
+            if partner and second_mic:
+                partner_id = self._history.singers.get_or_create(partner)
+                self._scores.save_duet_partner(play_id, partner_id, second_mic)
+                partner_is_personal_best = self._beats_previous_best(
+                    partner, play_id, second_mic.total
+                )
 
-        # Step 5: what the score screen shows. The second mic's score is only
-        # shown: nobody is known to have held that mic, so it isn't saved.
+        # Step 5: what the score screen shows.
         for_the_screen = _parts_of(score, song_length)
+        for_the_screen["singer"] = singer
         for_the_screen["personal_best"] = is_personal_best
-        for_the_screen["second_mic"] = (
-            _parts_of(scores.second_mic, song_length) if scores.second_mic else None
-        )
+        for_the_screen["second_mic"] = None
+        for_the_screen["together"] = None
+        if second_mic:
+            for_the_screen["second_mic"] = _parts_of(second_mic, song_length)
+            # The partner's name, or None when nobody was named for mic 2.
+            for_the_screen["second_mic"]["singer"] = partner
+            for_the_screen["second_mic"]["personal_best"] = partner_is_personal_best
+            # A named duet also gets a team score.
+            if partner:
+                for_the_screen["together"] = together_score(score.total, second_mic.total)
         return for_the_screen
 
     def _beats_previous_best(self, singer: str | None, play_id: int, total: int | None) -> bool:

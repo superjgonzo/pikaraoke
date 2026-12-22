@@ -542,15 +542,31 @@ class TestMergeSingers:
 
     def test_a_merge_moves_the_queue_screen_and_data(self, mock_karaoke):
         mock_karaoke.singer_manager.merge.return_value = True
+        ids = {"Dvae": 7, "Dave": 3}
+        mock_karaoke.singer_manager.find.side_effect = lambda name: {"id": ids[name]}
         mock_karaoke.queue_manager.enqueue("/songs/s1---abc.mp4", "Dvae")
+        mock_karaoke.queue_manager.enqueue("/songs/s2---abc.mp4", "Ana", partner="Dvae")
         mock_karaoke.playback_controller.now_playing_user = "Dvae"
         mock_karaoke.play_history._current_performer = "Dvae"
 
         assert mock_karaoke.merge_singers("Dvae", "Dave") == "merged"
         assert mock_karaoke.queue_manager.queue[0]["user"] == "Dave"
+        assert mock_karaoke.queue_manager.queue[1]["partner"] == "Dave"
         assert mock_karaoke.playback_controller.now_playing_user == "Dave"
         assert mock_karaoke.play_history._current_performer == "Dave"
         mock_karaoke.singer_manager.merge.assert_called_once_with("Dvae", "Dave")
+        # Duets they sang on mic 2 move to the surviving name too.
+        mock_karaoke.scores.move_duets.assert_called_once_with(7, 3)
+
+    def test_a_merge_moves_the_playing_songs_partner(self, mock_karaoke):
+        mock_karaoke.singer_manager.merge.return_value = True
+        mock_karaoke.singer_manager.find.side_effect = lambda name: {"id": len(name)}
+        mock_karaoke.playback_controller.now_playing_user = "Ana"
+        mock_karaoke.playback_controller.now_playing_partner = "Dvae"
+
+        mock_karaoke.merge_singers("Dvae", "Dave")
+
+        assert mock_karaoke.playback_controller.now_playing_partner == "Dave"
 
     def test_a_refused_merge_moves_nothing(self, mock_karaoke):
         mock_karaoke.singer_manager.merge.return_value = False
@@ -562,6 +578,53 @@ class TestMergeSingers:
         assert mock_karaoke.merge_singers("Dvae", "Pikaraoke") == "reserved"
         assert mock_karaoke.merge_singers("Randomizer", "Dave") == "reserved"
         mock_karaoke.singer_manager.merge.assert_not_called()
+
+
+class TestSetPartner:
+    """Naming a duet partner, for the playing song or a queued one."""
+
+    @pytest.fixture(autouse=True)
+    def no_merged_names(self, mock_karaoke):
+        mock_karaoke.singer_manager.merged_into_name.return_value = None
+
+    def test_a_queued_song(self, mock_karaoke):
+        mock_karaoke.queue_manager.enqueue("/songs/s1---abc.mp4", "Ana")
+        assert mock_karaoke.set_partner("/songs/s1---abc.mp4", "Ben") == "set"
+        assert mock_karaoke.queue_manager.queue[0]["partner"] == "Ben"
+
+    def test_the_playing_song(self, mock_karaoke):
+        mock_karaoke.playback_controller.now_playing_filename = "/songs/s1---abc.mp4"
+        mock_karaoke.playback_controller.now_playing_user = "Ana"
+        assert mock_karaoke.set_partner("/songs/s1---abc.mp4", "Ben") == "set"
+        assert mock_karaoke.playback_controller.now_playing_partner == "Ben"
+
+    def test_no_song_means_the_playing_one(self, mock_karaoke):
+        mock_karaoke.playback_controller.now_playing_filename = "/songs/s1---abc.mp4"
+        mock_karaoke.playback_controller.now_playing_user = "Ana"
+        assert mock_karaoke.set_partner(None, "Ben") == "set"
+        assert mock_karaoke.playback_controller.now_playing_partner == "Ben"
+
+    def test_no_song_and_nothing_playing(self, mock_karaoke):
+        assert mock_karaoke.set_partner(None, "Ben") == "not_found"
+
+    def test_back_to_a_solo(self, mock_karaoke):
+        mock_karaoke.queue_manager.enqueue("/songs/s1---abc.mp4", "Ana", partner="Ben")
+        assert mock_karaoke.set_partner("/songs/s1---abc.mp4", None) == "set"
+        assert mock_karaoke.queue_manager.queue[0]["partner"] is None
+
+    def test_nobody_sings_a_duet_with_themselves(self, mock_karaoke):
+        mock_karaoke.queue_manager.enqueue("/songs/s1---abc.mp4", "Ana")
+        assert mock_karaoke.set_partner("/songs/s1---abc.mp4", "ana") == "same_singer"
+        assert mock_karaoke.queue_manager.queue[0]["partner"] is None
+
+    def test_a_song_neither_playing_nor_queued(self, mock_karaoke):
+        assert mock_karaoke.set_partner("/songs/gone---abc.mp4", "Ben") == "not_found"
+
+    def test_a_merged_name_becomes_the_surviving_singer(self, mock_karaoke):
+        mock_karaoke.singer_manager.merged_into_name.return_value = "Dave"
+        mock_karaoke.queue_manager.enqueue("/songs/s1---abc.mp4", "Ana")
+        mock_karaoke.set_partner("/songs/s1---abc.mp4", "Dvae")
+        assert mock_karaoke.queue_manager.queue[0]["partner"] == "Dave"
 
 
 class TestDeleteSinger:

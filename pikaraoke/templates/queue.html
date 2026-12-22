@@ -139,6 +139,31 @@
   };
 
   // Generate now-playing row HTML
+  // ---- Duets --------------------------------------------------------------
+  //
+  // Anyone can say who's singing a song with its singer: the partner holds
+  // mic 2, and both get a score. The button sits after the names.
+
+  // {# MSG: Tooltip on the button that picks someone to sing a song with its singer. #}
+  var duetButtonTitle = {{ _('Sing as a duet') | tojson }};
+
+  // "Ana", or "Ana & Ben" in a duet, then the duet button. file is the queued
+  // song's file, or "" for the song playing now.
+  function singersHtml(user, partner, file) {
+    var names = escapeHtml(user);
+    if (partner) {
+      names += ' &amp; ' + escapeHtml(partner);
+    }
+    var icon = partner ? 'ph-users' : 'ph-user-plus';
+    var html = '<span>' + names + '</span>';
+    html += '<a class="duet-btn has-text-grey-light ml-2" href="#"';
+    html += ' data-file="' + escape(file) + '" data-user="' + escape(user) + '"';
+    html += ' data-partner="' + escape(partner || '') + '"';
+    html += ' title="' + escapeHtml(duetButtonTitle) + '" aria-label="' + escapeHtml(duetButtonTitle) + '">';
+    html += '<span class="icon is-small"><i class="ph ' + icon + '"></i></span></a>';
+    return html;
+  }
+
   function generateNowPlayingRow(np) {
     var iconSrc = window.isNowPlaying(np)
       ? '{{ url_for("static", filename="images/now-playing.gif") }}'
@@ -155,7 +180,7 @@
 
     html += '<td>';
     html += '<div class="is-flex is-flex-wrap-wrap is-align-items-baseline">';
-    html += '<span>' + escapeHtml(np.now_playing_user) + '</span>';
+    html += singersHtml(np.now_playing_user, np.now_playing_partner, '');
     html += '<span class="is-hidden-mobile has-text-grey-light mx-2">&bull;</span>';
     html += '<span class="has-text-weight-bold has-text-white is-hidden-mobile">' + escapeHtml(np.now_playing) + '</span>';
     html += '<span class="is-size-7 has-text-weight-bold has-text-white is-hidden-tablet" style="width: 100%;">' + escapeHtml(np.now_playing) + '</span>';
@@ -377,7 +402,7 @@
 
     html += '<td>';
     html += '<div class="is-flex is-flex-wrap-wrap is-align-items-baseline">';
-    html += '<span>' + escapeHtml(e.user) + '</span>';
+    html += singersHtml(e.user, e.partner, e.file);
     html += '<span class="is-hidden-mobile has-text-grey-light mx-2">&bull;</span>';
     html += '<span class="is-hidden-mobile">' + escapeHtml(e.title) + '</span>';
     html += '<span class="is-size-7 is-hidden-tablet" style="width: 100%;">' + escapeHtml(e.title) + '</span>';
@@ -538,6 +563,74 @@
       window.closeNowPlayingOptions();
   };
 
+  // The partner picker. Suggests the names already on the queue (everyone
+  // can see those), other than the song's own singer; any name can be typed.
+  window.partnerPicker = { file: '', user: '' };
+
+  function namesOnTheQueue(exceptName) {
+    var names = [];
+    var seen = {};
+    function add(name) {
+      if (!name || name.toLowerCase() === exceptName.toLowerCase() || seen[name.toLowerCase()]) {
+        return;
+      }
+      seen[name.toLowerCase()] = true;
+      names.push(name);
+    }
+    var np = window.queuePageState.nowPlaying;
+    if (np && np.now_playing) {
+      add(np.now_playing_user);
+      add(np.now_playing_partner);
+    }
+    window.queuePageState.queue.forEach(function (item) {
+      add(item.user);
+      add(item.partner);
+    });
+    return names;
+  }
+
+  window.openPartnerPicker = function (file, user, partner) {
+    window.partnerPicker = { file: file, user: user };
+    $('#partner-modal-title').text(partnerPickerTitle.replace('{name}', user));
+    $('#partner-mic-1').text(user);
+    $('#partner-name').val(partner);
+    $('#partner-solo').toggleClass('is-hidden', !partner);
+
+    var $suggestions = $('#partner-suggestions').empty();
+    namesOnTheQueue(user).forEach(function (name) {
+      $('<button type="button" class="button is-small partner-suggestion">')
+        .text(name)
+        .appendTo($suggestions);
+    });
+    $('#partner-modal').addClass('is-active');
+  };
+
+  window.closePartnerPicker = function () {
+    $('#partner-modal').removeClass('is-active');
+  };
+
+  // Send the choice; an empty name makes the song a solo again.
+  window.savePartner = function (partner) {
+    var data = { partner: partner };
+    if (window.partnerPicker.file) {
+      data.song = window.partnerPicker.file;
+    }
+    $.post(window.pikaraokeConfig.basePath + '/api/queue/partner', data)
+      .done(function () {
+        window.closePartnerPicker();
+        // The queue redraws itself from the socket update.
+      })
+      .fail(function (xhr) {
+        var message = (xhr.responseJSON && xhr.responseJSON.message) || partnerSaveFailed;
+        window.showNotification(message, 'is-danger');
+      });
+  };
+
+  // {# MSG: Heading of the pop-up that picks a duet partner. {name} is the singer who queued the song. #}
+  var partnerPickerTitle = {{ _('Who is singing with {name}?') | tojson }};
+  // {# MSG: Error when a duet partner could not be saved. #}
+  var partnerSaveFailed = {{ _('Could not save the duet partner') | tojson }};
+
   // Initialize
   $(function() {
     window.queuePage_getDownloads();
@@ -545,8 +638,11 @@
 
       // Close modals on background click
       $('.modal-background').click(function() {
-          window.closeSongOptions();
-          window.closeNowPlayingOptions();
+          window.closePartnerPicker();
+          if (isAdmin) {
+              window.closeSongOptions();
+              window.closeNowPlayingOptions();
+          }
       });
 
       // Queue song options button (for queued songs)
@@ -558,6 +654,30 @@
           var title = decodeURIComponent($btn.data('title'));
           openSongOptions(index, file, title);
       });
+
+      // Duet buttons and the partner picker. Namespaced and unbound first, as
+      // the page's script runs again each time the page is opened.
+      $(document)
+        .off('.duet')
+        .on('click.duet', '.duet-btn', function (e) {
+          e.preventDefault();
+          var $btn = $(this);
+          openPartnerPicker(
+            decodeURIComponent($btn.data('file')),
+            decodeURIComponent($btn.data('user')),
+            decodeURIComponent($btn.data('partner'))
+          );
+        })
+        .on('click.duet', '.partner-suggestion', function () {
+          savePartner($(this).text());
+        })
+        .on('submit.duet', '#partner-form', function (e) {
+          e.preventDefault();
+          savePartner($('#partner-name').val());
+        })
+        .on('click.duet', '#partner-solo', function () {
+          savePartner('');
+        });
 
       // Now-playing options button
       $(document).on('click', '.now-playing-options-btn', function(e) {
@@ -689,6 +809,40 @@
   </div>
 </div>
 {% endif %}
+
+{# Picks who sings a song on mic 2 with its singer. Open to everyone. #}
+<div class="modal" id="partner-modal">
+  <div class="modal-background"></div>
+  <div class="modal-card">
+    <header class="modal-card-head">
+      <p class="modal-card-title is-size-6 mb-0" id="partner-modal-title"></p>
+      <button class="delete" aria-label="close" onclick="closePartnerPicker()"></button>
+    </header>
+    <section class="modal-card-body px-5 pb-5">
+      <p class="mb-3">
+        {# MSG: In the duet partner pop-up, before the name of the singer who holds mic 1. #}
+        {% trans %}Mic 1:{% endtrans %} <b id="partner-mic-1"></b>
+        &nbsp;&middot;&nbsp;
+        {# MSG: In the duet partner pop-up: mic 2 goes to the person picked below. #}
+        {% trans %}Mic 2: the person you pick{% endtrans %}
+      </p>
+      <div id="partner-suggestions" class="buttons mb-3"></div>
+      <form id="partner-form" class="field has-addons">
+        <div class="control is-expanded">
+          {# MSG: Placeholder in the box for typing a duet partner's name. #}
+          <input id="partner-name" class="input" type="text" maxlength="30" autocomplete="off"
+            placeholder="{{ _('Or type a name') }}">
+        </div>
+        <div class="control">
+          {# MSG: Button that saves the duet partner. #}
+          <button type="submit" class="button is-primary">{% trans %}Sing together{% endtrans %}</button>
+        </div>
+      </form>
+      {# MSG: Button that removes the duet partner, so only the one singer sings. #}
+      <button type="button" id="partner-solo" class="button is-text is-hidden">{% trans %}Make it a solo{% endtrans %}</button>
+    </section>
+  </div>
+</div>
 
 <div id="downloads-section" style="display:none; margin-top: 30px; border-top: 1px solid var(--bulma-border); padding-top: 20px;">
     <h3>{{ _('Download queue') }}</h3>

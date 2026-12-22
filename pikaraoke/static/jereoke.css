@@ -1506,6 +1506,32 @@ body:has(#logo-container) #score-number-text.is-duet {
 .score-duet-part.is-higher .score-duet-number {
   color: var(--jk-amber);
 }
+/* A singer's name can be long; it shortens rather than pushing the other
+   score off the screen. */
+.score-duet-label {
+  max-width: 34vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* A named duet's team score, small, between the two. It takes up room, so
+   the two scores move closer to keep their working on screen. */
+body:has(#logo-container) #score-number-text.is-duet:has(.score-together) {
+  gap: 4vw;
+}
+.score-together {
+  animation: jk-fade-in 400ms ease-out both;
+}
+.score-together-label {
+  color: var(--jk-text-muted);
+  font-size: 0.12em;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.score-together-value {
+  font-size: 0.3em;
+}
 
 /* One spinning digit: a window one number high, and behind it a strip of
    numbers that slides upwards. score.js builds these and stops them. */

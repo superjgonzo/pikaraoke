@@ -143,6 +143,7 @@ class MockPlaybackController:
     now_playing: str | None = None
     now_playing_filename: str | None = None
     now_playing_user: str | None = None
+    now_playing_partner: str | None = None
     now_playing_transpose: int = 0
     now_playing_duration: int | None = None
     now_playing_url: str | None = None
@@ -178,6 +179,7 @@ class MockPlaybackController:
         self.now_playing = None
         self.now_playing_filename = None
         self.now_playing_user = None
+        self.now_playing_partner = None
         self.now_playing_url = None
         self.now_playing_subtitle_url = None
         self.is_paused = True
@@ -287,6 +289,7 @@ class MockKaraoke:
         self.sound_manager = MockSoundManager()
         # stop() releases the recorder through this; nothing here records.
         self.scoring = MagicMock()
+        self.scores = MagicMock()
         self.db = KaraokeDatabase(str(tmp_path / "test.db"))
         self._keep_awake = MockKeepAwake()
         self._socketio = None
@@ -349,6 +352,7 @@ class MockKaraoke:
     reset_now_playing = Karaoke.reset_now_playing
     _recue_current = Karaoke._recue_current
     transpose_current = Karaoke.transpose_current
+    set_partner = Karaoke.set_partner
     send_notification = Karaoke.send_notification
     log_and_send = Karaoke.log_and_send
     update_now_playing_socket = Karaoke.update_now_playing_socket

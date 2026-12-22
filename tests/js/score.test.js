@@ -30,6 +30,9 @@ function loadScoreJs(socket) {
       spotOnDetail: "notes spot on",
       sangForLabel: "Sang for",
       sangForDetail: "of a {song} song",
+      mic1: "Mic 1",
+      mic2: "Mic 2",
+      together: "Together",
     },
   };
   const scoreReviews = { low: ["low"], mid: ["mid"], high: ["high"] };
@@ -39,7 +42,7 @@ function loadScoreJs(socket) {
     "scoreReviews",
     `${readFileSync(SCORE_JS, "utf8")}
      return { resolveScoreDisplay, requestRealScore, showSpinningReels, landReelsOn,
-              scoresToShow, higherOf, showDuetNumbers, breakdownLines };`,
+              scoresToShow, higherOf, showDuetNumbers, breakdownLines, duetLabels, showTogether };`,
   );
   return factory(socket, PikaraokeConfig, scoreReviews);
 }
@@ -244,5 +247,28 @@ describe("the measurements under the score", () => {
 
   it("shows nothing when scoring is off", () => {
     expect(breakdownLines(null)).toEqual([]);
+  });
+});
+
+describe("a named duet", () => {
+  const { duetLabels, showTogether, showDuetNumbers } = loadScoreJs({});
+
+  it("puts the two singers' names over their scores", () => {
+    const named = { singer: "Ana", second_mic: { singer: "Ben" } };
+    expect(duetLabels(named)).toEqual(["Ana", "Ben"]);
+  });
+
+  it("says Mic 1 and Mic 2 when nobody was named for mic 2", () => {
+    const unnamed = { singer: "Ana", second_mic: { singer: null } };
+    expect(duetLabels(unnamed)).toEqual(["Mic 1", "Mic 2"]);
+  });
+
+  it("shows the team score between the two singers", () => {
+    const area = document.createElement("div");
+    const numbers = showDuetNumbers(area, ["Ana", "Ben"]);
+    showTogether(numbers, 76);
+    const parts = [...area.children].map((part) => part.textContent);
+    expect(parts[1]).toBe("Together76");
+    expect(area.children[2]).toBe(numbers[1].parentElement);
   });
 });

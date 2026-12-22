@@ -203,6 +203,7 @@ def controller(db, scores, history, preferences, events, mic_recorder, now_playi
             now_playing["user"],
             now_playing["semitones"],
         ),
+        get_partner=lambda: now_playing.get("partner"),
         run_in_thread=lambda func, args: func(*args),
         run_in_background=lambda func: func(),
     )
@@ -270,7 +271,42 @@ class TestScoringController:
         assert result["total"] == 100
         assert result["second_mic"]["total"] == 100
         # Only mic 1's score is saved; nobody is known to have held mic 2.
-        assert scores.get(history.current_play_id)["mic_channel"] == "left"
+        play_id = history.current_play_id
+        assert scores.get(play_id)["mic_channel"] == "left"
+        assert scores.get_duet_partner(play_id) is None
+        assert (result["singer"], result["second_mic"]["singer"]) == ("Ana", None)
+        assert result["together"] is None
+
+    def test_a_named_partner_gets_their_score_saved(
+        self, controller, events, history, db, scores, fake_pw_record, now_playing
+    ):
+        fake_pw_record.duet = True
+        now_playing["partner"] = "Ben"
+        song_id = start_performance(events, history, db)
+        scores.set_song_key(song_id, "C")
+
+        result = controller.finish()
+
+        # Both names, and their team score, for the screen.
+        assert (result["singer"], result["second_mic"]["singer"]) == ("Ana", "Ben")
+        assert result["together"] == 100
+        # Mic 2's score is saved for Ben, so it counts on the leaderboards.
+        partner = scores.get_duet_partner(history.current_play_id)
+        assert (partner["singer"], partner["total"]) == ("Ben", 100)
+
+    def test_a_named_partner_who_barely_sang_is_saved_unjudged(
+        self, controller, events, history, db, scores, fake_pw_record, now_playing
+    ):
+        # Only mic 1 had singing; Ben was named but didn't really join in.
+        now_playing["partner"] = "Ben"
+        song_id = start_performance(events, history, db)
+        scores.set_song_key(song_id, "C")
+
+        result = controller.finish()
+
+        assert result["second_mic"]["total"] is None
+        assert result["together"] is None
+        assert scores.get_duet_partner(history.current_play_id)["total"] is None
 
     def test_recording_is_deleted_after_scoring(self, controller, events, history, db, tmp_path):
         start_performance(events, history, db)

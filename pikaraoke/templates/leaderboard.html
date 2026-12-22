@@ -83,6 +83,11 @@
 		{# MSG: Leaderboard tab: each song with the singers who scored highest on it. #}
 		{% trans %}Songs{% endtrans %}
 	</a>
+	<a class="button {% if board == 'duets' %}is-selected{% endif %}"
+		href="{{ url_for('leaderboard.leaderboard', board='duets') }}">
+		{# MSG: Leaderboard tab: each song with the pairs who sang it best together. #}
+		{% trans %}Duets{% endtrans %}
+	</a>
 </div>
 
 {% if board == 'tonight' %}
@@ -99,6 +104,31 @@
 	{% endif %}
 	{# MSG: Explains who is on the all-time board; the number is how many scored songs it takes. #}
 	<p class="leaderboard-note">{% trans count=all_time_min_songs %}Sing {{ count }} scored songs to join the all-time board.{% endtrans %}</p>
+
+{% elif board == 'duets' %}
+	{# The best pairs on each song, by their together score. #}
+	{% if rows %}
+	{% for record in rows %}
+	{% set winners = record.top[0] %}
+	<div class="song-record">
+		<p class="song-record-title">{{ record.song }}</p>
+		<p class="song-record-winner is-flex is-align-items-center">
+			<span class="icon"><i class="ph ph-crown"></i></span>
+			<span class="song-record-singer">{{ winners.singers | join(' & ') }}</span>
+			<span class="song-record-score ml-auto">{{ winners.together }}</span>
+		</p>
+		{% if record.top | length > 1 %}
+		<p class="song-record-runners-up is-flex is-flex-wrap-wrap">
+			{% for place in record.top[1:] %}
+			<span>{{ loop.index + 1 }}. {{ place.singers | join(' & ') }} {{ place.together }}</span>
+			{% endfor %}
+		</p>
+		{% endif %}
+	</div>
+	{% endfor %}
+	{% endif %}
+	{# MSG: Under the duets board, explaining the score shown and how to sing a duet. #}
+	<p class="leaderboard-note">{% trans %}A duet's score is its two singers' scores averaged. To sing one, tap the duet button next to a song on the Queue page.{% endtrans %}</p>
 
 {% else %}
 	{# Who has sung each song best, most recently sung songs first. #}

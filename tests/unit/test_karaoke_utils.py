@@ -424,12 +424,12 @@ class TestStop:
 
         assert mock_karaoke.keep_awake is False
 
-
     def test_stop_releases_the_microphone_recorder(self, mock_karaoke):
         """A recording left running would keep the mics open after exit."""
         mock_karaoke.stop()
 
         mock_karaoke.scoring.shutdown.assert_called_once_with()
+
 
 class TestKeepAwake:
     """Tests for the keep_awake preference driving the wake lock."""
@@ -477,6 +477,15 @@ class TestTransposeCurrent:
         assert k.queue_manager.queue[0]["file"] == path
         assert k.queue_manager.queue[0]["semitones"] == 2
         assert k.playback_controller.skipped_reasons == ["transpose"]
+
+    def test_transpose_keeps_the_duet_partner(self, mock_karaoke_with_songs):
+        k = mock_karaoke_with_songs
+        self._start_playing(k)
+        k.playback_controller.now_playing_partner = "Ben"
+
+        k.transpose_current(2)
+
+        assert k.queue_manager.queue[0]["partner"] == "Ben"
 
     def test_transpose_saves_the_key_against_the_singer(self, mock_karaoke_with_songs):
         """A key set after the song starts is remembered, like the pending slider's."""

@@ -53,6 +53,35 @@ class EnqueueForm(Schema):
         return data
 
 
+class PartnerForm(Schema):
+    song = fields.String(
+        load_default=None,
+        metadata={
+            "description": "Path to a queued song's file; leave out for the song playing now"
+        },
+    )
+    partner = fields.String(
+        load_default="",
+        metadata={"description": "Who sings it on mic 2; empty to make it a solo"},
+    )
+
+    @post_load
+    def clean_name(self, data, **kwargs):
+        # The same rules as a name given when queueing a song. Empty means solo.
+        name = normalize_name(data["partner"])
+        if len(name) > SINGER_NAME_MAX_LENGTH:
+            # MSG: Error when a duet partner's name is longer than the limit.
+            raise ValidationError(
+                _("Name must be %(max)d characters or fewer", max=SINGER_NAME_MAX_LENGTH),
+                "partner",
+            )
+        if "<" in name or ">" in name:
+            # MSG: Error when a duet partner's name contains disallowed HTML angle brackets
+            raise ValidationError(_("Invalid singer name"), "partner")
+        data["partner"] = name or None
+        return data
+
+
 class QueueEditQuery(Schema):
     action = fields.String(required=True, metadata={"description": "Queue edit action to perform"})
     song = fields.String(
@@ -149,6 +178,25 @@ def queue_pitch(query):
     if success:
         k.singer_manager.save_key(user, song, semitones)
     return jsonify({"success": success})
+
+
+@queue_api_bp.route("/api/queue/partner", methods=["POST"])
+@public
+@queue_api_bp.arguments(PartnerForm, location="form")
+def set_partner(form):
+    """Name who sings a song on mic 2 with its singer, making it a duet, or
+    clear it to make it a solo. Open to everyone, for the playing song or a
+    queued one."""
+    k = get_karaoke_instance()
+    song = unquote(form["song"]) if form["song"] else None
+    outcome = k.set_partner(song, form["partner"])
+    if outcome == "same_singer":
+        # MSG: Error when someone tries to sing a duet with themselves.
+        return jsonify({"success": False, "message": _("Pick someone else to sing with")}), 400
+    if outcome == "not_found":
+        # MSG: Error when setting a duet partner on a song that already finished or left the queue.
+        return jsonify({"success": False, "message": _("That song is no longer queued")}), 404
+    return jsonify({"success": True})
 
 
 def _do_enqueue(song: str, user: str) -> Response | tuple[Response, int]:

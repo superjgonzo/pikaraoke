@@ -106,27 +106,32 @@ class PerformanceScore:
 class RecordingScores:
     """The scores from one song's recording.
 
-    singer: the score that counts for the person who queued the song.
-    second_mic: in a duet, the other mic's score. It is shown on screen but not
-        saved, because PiKaraoke doesn't know who was holding that mic.
+    singer: the score for the person who queued the song.
+    second_mic: in a duet, mic 2's score. Saved for the duet partner when one
+        was named; otherwise only shown, as nobody is known to have held mic 2.
     """
 
     singer: PerformanceScore
     second_mic: PerformanceScore | None = None
 
 
-def score_recording(path: str, song_key: str | None, transpose: int = 0) -> RecordingScores:
+def score_recording(
+    path: str, song_key: str | None, transpose: int = 0, is_duet: bool = False
+) -> RecordingScores:
     """Score a microphone recording, one mic per channel.
 
-    If both mics had someone singing, it was a duet: each mic gets its own
-    score, and mic 1's (the left channel's) counts for the person who queued the
-    song. Otherwise the mic with the most singing is the singer's, and any other
-    is a mic left switched on in someone's hand.
+    In a duet each mic gets its own score: mic 1 (the left channel) for the
+    person who queued the song, mic 2 for their partner. Otherwise the mic with
+    the most singing is the singer's, and any other is a mic left switched on
+    in someone's hand.
 
     Args:
         path: The WAV recording.
         song_key: The song's key ("A", "F#m"), or None if not known yet.
         transpose: Semitones the song was shifted by when it played.
+        is_duet: A partner was named for mic 2, so score both mics even if one
+            of them sang very little. Without one, it is still treated as a
+            duet when both mics had enough singing to judge.
     """
     channels, sample_rate = read_wav(path)
     recording_seconds = channels.shape[1] / sample_rate
@@ -143,10 +148,11 @@ def score_recording(path: str, song_key: str | None, transpose: int = 0) -> Reco
             mic_channel=_channel_name(index, len(channels)),
         )
 
-    # Step 2: a duet if both mics had enough singing to judge.
+    # Step 2: a duet if a partner was named, or if both mics had enough
+    # singing to judge.
     seconds_sung_per_channel = [seconds_of_singing(pitch) for pitch in pitch_per_channel]
     mics_with_singing = [s for s in seconds_sung_per_channel if s >= _MIN_SECONDS_SUNG]
-    if len(channels) == 2 and len(mics_with_singing) == 2:
+    if len(channels) == 2 and (is_duet or len(mics_with_singing) == 2):
         return RecordingScores(singer=judge(0), second_mic=judge(1))
 
     # Step 3: otherwise a solo, on whichever mic had the most singing.

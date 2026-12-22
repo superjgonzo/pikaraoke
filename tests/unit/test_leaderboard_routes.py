@@ -83,6 +83,16 @@ def test_the_songs_tab(client, karaoke):
     assert page["rows"] == records
 
 
+def test_the_duets_tab(client, karaoke):
+    records = [{"song": "Jolene", "top": [{"singers": ["Ana", "Ben"], "together": 80}]}]
+    karaoke.scores.get_duet_records.return_value = records
+
+    page = render(client, "duets")
+
+    assert page["board"] == "duets"
+    assert page["rows"] == records
+
+
 def test_an_unknown_tab_opens_tonight(client, karaoke):
     karaoke.play_history.get_current_session.return_value = None
 

@@ -148,6 +148,24 @@ class TestScoreRecording:
         assert scores.singer.channel == "left"
         assert scores.second_mic is None
 
+    def test_a_named_partner_is_scored_even_after_singing_very_little(self, tmp_path):
+        # The partner only joined in for a few seconds: too little to judge,
+        # but they are still on mic 2 rather than ignored.
+        sung = melody(C_MAJOR_RUN, 60)
+        brief = np.concatenate([melody(C_MAJOR_RUN, 10), np.zeros(len(sung) - 10 * 8000)])
+        scores = score_recording(write_wav(tmp_path / "d.wav", sung, brief), "C", is_duet=True)
+        assert scores.singer.total is not None
+        assert scores.second_mic.channel == "right"
+        assert scores.second_mic.total is None
+
+    def test_a_named_partner_stays_on_mic_2_even_if_they_sang_most(self, tmp_path):
+        sung = melody(C_MAJOR_RUN, 60)
+        idle = np.zeros_like(sung)
+        scores = score_recording(write_wav(tmp_path / "d.wav", idle, sung), "C", is_duet=True)
+        assert scores.singer.channel == "left"
+        assert scores.singer.total is None
+        assert scores.second_mic.total is not None
+
 
 class TestKeys:
     @pytest.mark.parametrize(

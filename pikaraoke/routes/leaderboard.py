@@ -16,14 +16,14 @@ leaderboard_bp = Blueprint("leaderboard", __name__)
 ALL_TIME_MIN_SONGS = 3
 
 # The page shows one board at a time, picked by a tab: ?board=all_time.
-BOARDS = ("tonight", "all_time", "songs")
+BOARDS = ("tonight", "all_time", "songs", "duets")
 
 
 @leaderboard_bp.route("/leaderboard")
 @public
 def leaderboard() -> str:
-    """One of three boards: singers ranked tonight, singers ranked of all time,
-    or who has sung each song best."""
+    """One of four boards: singers ranked tonight, singers ranked of all time,
+    who has sung each song best, or the best duet pairs on each song."""
     k = get_karaoke_instance()
 
     # Step 1: which tab is open. Anything unknown means the first one.
@@ -38,8 +38,10 @@ def leaderboard() -> str:
         rows = k.scores.get_leaderboard(session["uuid"]) if session else []
     elif board == "all_time":
         rows = k.scores.get_leaderboard(min_songs=ALL_TIME_MIN_SONGS)
-    else:
+    elif board == "songs":
         rows = k.scores.get_song_records()
+    else:
+        rows = k.scores.get_duet_records()
 
     return render_template(
         "leaderboard.html",
