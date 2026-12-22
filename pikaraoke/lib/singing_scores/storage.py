@@ -202,7 +202,7 @@ class ScoreManager:
 
         Returns:
             Rows of {song, top}, where top is a list of {singer, total},
-            best first.
+            best first. A tie goes to whoever reached that score first.
         """
         rows = self.db.query(
             f"""
@@ -224,22 +224,37 @@ class ScoreManager:
                 WHERE {_COUNTS_ON_LEADERBOARD}
             ),
 
-            -- Step 2: each singer's best score on each song.
-            best_per_singer AS (
-                SELECT song, singer_id, MAX(total) AS total, MIN(play_order) AS first_sung
+            -- Step 2: number each singer's tries at each song from their best
+            -- down. Of two tries with the same score, the earlier comes first:
+            -- that is when they reached it.
+            tries_by_singer AS (
+                SELECT
+                    song,
+                    singer_id,
+                    total,
+                    play_order,
+                    ROW_NUMBER() OVER (
+                        PARTITION BY song, singer_id ORDER BY total DESC, play_order
+                    ) AS place_among_own_tries
                 FROM scored_plays
-                GROUP BY song, singer_id
+            ),
+
+            -- Each singer's best try at each song, and when they first got that score.
+            best_per_singer AS (
+                SELECT song, singer_id, total, play_order AS reached_best_at
+                FROM tries_by_singer
+                WHERE place_among_own_tries = 1
             ),
 
             -- Step 3: number the singers on each song from the best (1) down.
-            -- A tie goes to whoever got there first.
+            -- A tie goes to whoever reached that score first.
             places_on_song AS (
                 SELECT
                     song,
                     singer_id,
                     total,
                     ROW_NUMBER() OVER (
-                        PARTITION BY song ORDER BY total DESC, first_sung
+                        PARTITION BY song ORDER BY total DESC, reached_best_at
                     ) AS place
                 FROM best_per_singer
             ),

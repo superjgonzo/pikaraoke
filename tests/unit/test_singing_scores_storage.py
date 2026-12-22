@@ -210,6 +210,14 @@ class TestSongRecords:
         top = scores.get_song_records()[0]["top"]
         assert [place["singer"] for place in top] == ["Ana", "Ben"]
 
+    def test_a_tie_goes_to_whoever_reached_the_score_first(self, sing, scores):
+        # Ana sang it first, but Ben hit 90 before she caught up with him.
+        sing("Ana", "Jolene", 50)
+        sing("Ben", "Jolene", 90)
+        sing("Ana", "Jolene", 90)
+        top = scores.get_song_records()[0]["top"]
+        assert [place["singer"] for place in top] == ["Ben", "Ana"]
+
     def test_skipped_and_unjudged_songs_do_not_count(self, sing, scores):
         sing("Ana", "Jolene", 95, reason="skip")
         sing("Ben", "Jolene", None)
