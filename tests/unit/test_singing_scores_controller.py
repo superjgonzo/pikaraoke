@@ -227,6 +227,10 @@ class TestScoringController:
         stored = scores.get(history.current_play_id)
         assert (stored["total"], stored["mic_channel"]) == (100, "left")
         assert result["second_mic"] is None
+        # The measurements behind it, for the score screen to show.
+        assert result["measured"]["percent_in_key"] == 100
+        assert result["measured"]["key"] == "C"
+        assert result["measured"]["seconds_sung"] == 32
 
     def test_a_duet_shows_both_mics_and_saves_mic_1(
         self, controller, events, history, db, scores, fake_pw_record

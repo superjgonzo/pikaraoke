@@ -15,7 +15,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from pikaraoke.lib.singing_scores.audio import read_wav
-from pikaraoke.lib.singing_scores.keys import notes_in_key, pitch_class
+from pikaraoke.lib.singing_scores.keys import notes_in_key, pitch_class, transposed_key
 from pikaraoke.lib.singing_scores.pitch import (
     FRAME_STEP_SECONDS,
     Note,
@@ -66,6 +66,9 @@ class PerformanceScore:
 
     total and intonation are None when there was too little singing to judge;
     in_key is None when the song's key is not known yet.
+
+    The last few fields are the measurements behind the scores, so the score
+    screen can show what was actually heard, not just the numbers out of 100.
     """
 
     total: int | None
@@ -74,6 +77,16 @@ class PerformanceScore:
     participation: int
     voiced_seconds: float
     channel: str
+    # How long the recording was: the song, from start to end.
+    recording_seconds: float = 0.0
+    # How many held notes were found in the singing.
+    notes_held: int = 0
+    # The share of singing time (0 to 1) on notes in the song's key.
+    share_in_key: float | None = None
+    # The key the song was sung in: its detected key, moved by any transpose.
+    key_sung_in: str | None = None
+    # How far held notes sat from a true note, on average, in cents.
+    average_cents_off: float | None = None
 
     @property
     def grade(self) -> str | None:
@@ -179,10 +192,19 @@ def judge_pitch_track(
             participation=participation,
             voiced_seconds=seconds_sung,
             channel=mic_channel,
+            recording_seconds=recording_seconds,
+            notes_held=len(notes),
         )
 
-    intonation = intonation_score(notes)
-    in_key = in_key_score(notes, song_key, transpose) if song_key else None
+    cents_off = average_cents_off(notes)
+    intonation = _scale_to_100(cents_off, _CENTS_OFF_WORTH_0, _CENTS_OFF_WORTH_100)
+
+    share_in_key = None
+    in_key = None
+    if song_key:
+        share_in_key = share_of_singing_in_key(notes, song_key, transpose)
+        in_key = _scale_to_100(share_in_key, _IN_KEY_WORTH_0, _IN_KEY_WORTH_100)
+
     return PerformanceScore(
         total=_weighted_total(in_key=in_key, intonation=intonation, participation=participation),
         in_key=in_key,
@@ -190,6 +212,11 @@ def judge_pitch_track(
         participation=participation,
         voiced_seconds=seconds_sung,
         channel=mic_channel,
+        recording_seconds=recording_seconds,
+        notes_held=len(notes),
+        share_in_key=share_in_key,
+        key_sung_in=transposed_key(song_key, transpose) if song_key else None,
+        average_cents_off=cents_off,
     )
 
 
@@ -205,20 +232,30 @@ def participation_score(seconds_sung: float, recording_seconds: float) -> int:
 
 
 def intonation_score(notes: list[Note]) -> int:
-    """How close held notes sit to a true note, longer notes counting for more."""
+    """How close held notes sit to a true note, out of 100."""
+    return _scale_to_100(average_cents_off(notes), _CENTS_OFF_WORTH_0, _CENTS_OFF_WORTH_100)
+
+
+def average_cents_off(notes: list[Note]) -> float:
+    """How far held notes sit from the nearest true note, on average, in cents
+    (hundredths of a semitone). Longer notes count for more."""
     pitches = _in_singers_own_tuning(notes)
     cents_off = np.abs(pitches - np.round(pitches)) * 100
-    average_cents_off = np.average(cents_off, weights=_durations(notes))
-    return _scale_to_100(float(average_cents_off), _CENTS_OFF_WORTH_0, _CENTS_OFF_WORTH_100)
+    return float(np.average(cents_off, weights=_durations(notes)))
 
 
 def in_key_score(notes: list[Note], song_key: str, transpose: int) -> int:
-    """The share of singing time spent on notes in the song's key."""
+    """How much of the singing was on notes in the song's key, out of 100."""
+    share = share_of_singing_in_key(notes, song_key, transpose)
+    return _scale_to_100(share, _IN_KEY_WORTH_0, _IN_KEY_WORTH_100)
+
+
+def share_of_singing_in_key(notes: list[Note], song_key: str, transpose: int) -> float:
+    """The share of singing time (0 to 1) spent on notes in the song's key."""
     key_notes = notes_in_key(song_key, transpose)
     pitches = _in_singers_own_tuning(notes)
     in_key = np.array([pitch_class(pitch) in key_notes for pitch in pitches])
-    share_in_key = np.average(in_key, weights=_durations(notes))
-    return _scale_to_100(float(share_in_key), _IN_KEY_WORTH_0, _IN_KEY_WORTH_100)
+    return float(np.average(in_key, weights=_durations(notes)))
 
 
 def _in_singers_own_tuning(notes: list[Note]) -> np.ndarray:

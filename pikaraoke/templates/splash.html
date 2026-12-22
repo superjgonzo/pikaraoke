@@ -30,6 +30,20 @@
       mic1: {{ _('Mic 1') | tojson }},
       {# MSG: Label over the second microphone's score on the score screen after a duet #}
       mic2: {{ _('Mic 2') | tojson }},
+      {# MSG: Score screen heading over how much of the singing was in the song's key #}
+      inKeyLabel: {{ _('In key') | tojson }},
+      {# MSG: Score screen, after a percentage such as "72%". {key} is the song's key, such as "D#" or "F#m". Keep {key} as it is. #}
+      inKeyDetail: {{ _('of the singing was in {key}') | tojson }},
+      {# MSG: Score screen, when the song's key has not been worked out yet #}
+      keyUnknown: {{ _("song's key not known yet") | tojson }},
+      {# MSG: Score screen heading over how close the sung notes were to the right pitch #}
+      inTuneLabel: {{ _('In tune') | tojson }},
+      {# MSG: Score screen, after a number of cents such as "18¢". {notes} is how many held notes were found. Keep {notes} as it is. #}
+      inTuneDetail: {{ _('off pitch on average, over {notes} notes') | tojson }},
+      {# MSG: Score screen heading over how much of the song was sung #}
+      singingLabel: {{ _('Singing') | tojson }},
+      {# MSG: Score screen, after a time such as "1:36". {song} is the song's length, such as "3:40". Keep {song} as it is. #}
+      singingDetail: {{ _('sung, of a {song} song') | tojson }},
       unsupportedBrowser: {{ _('This browser is not fully supported. You may experience streaming issues. Please use Chrome/Safari/Firefox/Edge for best results.') | tojson }},
     },
     scorePhrasesUrl: "{{ url_for('splash.get_score_phrases') }}",
@@ -134,6 +148,7 @@
 	</div>
 	<div id="score-number-text">
 	</div>
+	<div id="score-breakdown" class="is-flex is-justify-content-center"></div>
 	<div id="score-review-text">
 	</div>
 	<canvas id="fireworks"></canvas>

@@ -284,4 +284,17 @@ def _parts_of(score: PerformanceScore) -> dict:
         "in_key": score.in_key,
         "intonation": score.intonation,
         "participation": score.participation,
+        # What was actually measured, so the screen can show its working.
+        "measured": {
+            "seconds_sung": round(score.voiced_seconds),
+            "song_seconds": round(score.recording_seconds),
+            "notes_held": score.notes_held,
+            "percent_in_key": (
+                round(100 * score.share_in_key) if score.share_in_key is not None else None
+            ),
+            "key": score.key_sung_in,
+            "cents_off": (
+                round(score.average_cents_off) if score.average_cents_off is not None else None
+            ),
+        },
     }

@@ -68,6 +68,14 @@ def notes_in_key(key: str, transpose: int = 0) -> set[int]:
     return {(first_note + transpose + step) % 12 for step in scale}
 
 
+def transposed_key(key: str, transpose: int) -> str:
+    """The key a song is in after transposing it: ("C", 2) -> "D",
+    ("Am", -1) -> "G#m"."""
+    first_note, is_minor = parse_key(key)
+    name = NOTE_NAMES[(first_note + transpose) % 12]
+    return name + "m" if is_minor else name
+
+
 def detect_key(samples: np.ndarray, sample_rate: int) -> str:
     """Work out which key a song is in, from its audio.
 

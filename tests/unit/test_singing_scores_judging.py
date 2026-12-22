@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from pikaraoke.lib.singing_scores.judging import judge_pitch_track, score_recording
-from pikaraoke.lib.singing_scores.keys import detect_key, parse_key
+from pikaraoke.lib.singing_scores.keys import detect_key, parse_key, transposed_key
 from pikaraoke.lib.singing_scores.pitch import find_notes, track_pitch
 
 SR = 16000
@@ -178,3 +178,31 @@ class TestKeys:
     def test_detect_key_of_a_chord_progression(self, chords, expected):
         audio = np.concatenate([sum(tone(n, 2.0) for n in chord) for chord in chords] * 4)
         assert detect_key(audio, SR) == expected
+
+
+class TestMeasurementsShownOnScreen:
+    """The score screen shows what was measured, so these must match the singing."""
+
+    def test_in_tune_in_key_singing(self):
+        result = score(melody(C_MAJOR_RUN, 60))  # 30 s of half-second notes
+        assert result.share_in_key == pytest.approx(1.0)
+        assert result.key_sung_in == "C"
+        assert result.average_cents_off < 5
+        assert result.notes_held == 60
+        assert result.recording_seconds == pytest.approx(30, abs=0.1)
+
+    def test_the_key_shown_follows_a_transpose(self):
+        result = score(melody([62, 64, 66, 67, 69, 71, 73, 74], 60), key="C", transpose=2)
+        assert result.key_sung_in == "D"
+
+    def test_wavering_singing_measures_further_off_pitch(self):
+        steady = score(melody(C_MAJOR_RUN, 60))
+        detuned = score(melody(C_MAJOR_RUN, 60, cents_sharp=[0, 35] * 30))
+        assert detuned.average_cents_off > steady.average_cents_off + 5
+
+    @pytest.mark.parametrize(
+        "key, transpose, expected",
+        [("C", 2, "D"), ("Am", -1, "G#m"), ("B", 1, "C"), ("Eb", 0, "D#")],
+    )
+    def test_transposed_key(self, key, transpose, expected):
+        assert transposed_key(key, transpose) == expected
