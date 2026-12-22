@@ -36,36 +36,54 @@ def karaoke():
         yield k
 
 
-def render(client):
+def render(client, board=None):
+    url = f"/leaderboard?board={board}" if board else "/leaderboard"
     with patch("pikaraoke.routes.leaderboard.render_template", return_value="ok") as rendered:
-        assert client.get("/leaderboard").status_code == 200
+        assert client.get(url).status_code == 200
     return rendered.call_args.kwargs
 
 
-def test_guests_can_see_tonight_and_all_time(client, karaoke):
+def test_tonight_is_the_first_tab(client, karaoke):
     karaoke.play_history.get_current_session.return_value = {"uuid": "night-1"}
     karaoke.scores.get_leaderboard.side_effect = lambda session_uuid=None, min_songs=1: [
-        {"board": session_uuid or f"all-{min_songs}"}
+        {"board": session_uuid}
     ]
 
     page = render(client)
 
-    assert page["tonight"] == [{"board": "night-1"}]
-    assert page["all_time"] == [{"board": f"all-{ALL_TIME_MIN_SONGS}"}]
+    assert page["board"] == "tonight"
+    assert page["rows"] == [{"board": "night-1"}]
     assert page["scoring_enabled"] is True
-
-
-def test_guests_can_see_the_best_by_song(client, karaoke):
-    karaoke.play_history.get_current_session.return_value = None
-    karaoke.scores.get_leaderboard.return_value = []
-    records = [{"song": "Jolene", "top": [{"singer": "Ana", "total": 90}]}]
-    karaoke.scores.get_song_records.return_value = records
-
-    assert render(client)["song_records"] == records
 
 
 def test_no_session_means_an_empty_tonight(client, karaoke):
     karaoke.play_history.get_current_session.return_value = None
-    karaoke.scores.get_leaderboard.return_value = []
 
-    assert render(client)["tonight"] == []
+    assert render(client)["rows"] == []
+
+
+def test_the_all_time_tab(client, karaoke):
+    karaoke.scores.get_leaderboard.side_effect = lambda session_uuid=None, min_songs=1: [
+        {"board": f"all-{min_songs}"}
+    ]
+
+    page = render(client, "all_time")
+
+    assert page["board"] == "all_time"
+    assert page["rows"] == [{"board": f"all-{ALL_TIME_MIN_SONGS}"}]
+
+
+def test_the_songs_tab(client, karaoke):
+    records = [{"song": "Jolene", "top": [{"singer": "Ana", "total": 90}]}]
+    karaoke.scores.get_song_records.return_value = records
+
+    page = render(client, "songs")
+
+    assert page["board"] == "songs"
+    assert page["rows"] == records
+
+
+def test_an_unknown_tab_opens_tonight(client, karaoke):
+    karaoke.play_history.get_current_session.return_value = None
+
+    assert render(client, "nonsense")["board"] == "tonight"

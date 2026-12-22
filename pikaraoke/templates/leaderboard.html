@@ -1,16 +1,40 @@
 {% extends 'base.html' %}
 
-{# Both boards rank singers the same way, so they share a table. #}
-{% macro board(rows) %}
-<table class="table is-striped is-fullwidth leaderboard-table">
+{% block scripts %}
+<script>
+	// The search box on the Songs tab hides the songs whose title doesn't
+	// match what has been typed. The cards are all on the page already.
+	$(function () {
+		const songSearch = document.getElementById("song-record-search");
+		if (!songSearch) {
+			return;
+		}
+		songSearch.addEventListener("input", function () {
+			const typed = songSearch.value.trim().toLowerCase();
+			let shown = 0;
+			for (const card of document.querySelectorAll(".song-record")) {
+				const matches = card.dataset.title.includes(typed);
+				card.classList.toggle("is-hidden", !matches);
+				if (matches) {
+					shown += 1;
+				}
+			}
+			document.getElementById("song-record-no-match").classList.toggle("is-hidden", shown > 0);
+		});
+	});
+</script>
+{% endblock %}
+
+{# A singers board: one row per singer, best first. Tonight and All time share it. #}
+{% macro singers_board(rows) %}
+<table class="table is-fullwidth leaderboard-table">
 	<thead>
 		<tr>
-			{# MSG: Leaderboard column header for a singer's position. #}
-			<th>{% trans %}Rank{% endtrans %}</th>
+			<th>#</th>
 			{# MSG: Leaderboard column header for the singer. #}
 			<th>{% trans %}Singer{% endtrans %}</th>
-			{# MSG: Leaderboard column header for the average of a singer's five best scores, which is what they are ranked by. #}
-			<th class="has-text-right">{% trans %}Top 5 avg{% endtrans %}</th>
+			{# MSG: Leaderboard column header for the number singers are ranked by: the average of their best few scores. #}
+			<th class="has-text-right">{% trans %}Average{% endtrans %}</th>
 			{# MSG: Leaderboard column header for a singer's single best score. #}
 			<th class="has-text-right">{% trans %}Best{% endtrans %}</th>
 			{# MSG: Leaderboard column header for how many scored songs a singer has sung. #}
@@ -22,13 +46,15 @@
 		<tr>
 			<td>{{ loop.index }}</td>
 			<td>{{ row.singer }}</td>
-			<td class="has-text-right has-text-weight-bold">{{ row.top5_avg }}</td>
+			<td class="has-text-right">{{ row.top5_avg }}</td>
 			<td class="has-text-right">{{ row.best }}</td>
 			<td class="has-text-right">{{ row.songs }}</td>
 		</tr>
 		{% endfor %}
 	</tbody>
 </table>
+{# MSG: Under the leaderboard, explaining the Average column. #}
+<p class="leaderboard-note">{% trans %}Average is of each singer's 5 best songs, so one lucky song doesn't decide it.{% endtrans %}</p>
 {% endmacro %}
 
 {% block content %}
@@ -40,47 +66,76 @@
 </div>
 {% endif %}
 
-{# MSG: Heading for the leaderboard of the current session. #}
-<h2>{% trans %}Tonight{% endtrans %}</h2>
-{% if tonight %}
-{{ board(tonight) }}
-{% else %}
-{# MSG: Shown when nobody has a singing score in the current session yet. #}
-<p class="mb-5">{% trans %}No scores yet tonight. Sing a song all the way through to get on the board!{% endtrans %}</p>
-{% endif %}
-
-{# MSG: Heading for the all-time leaderboard. #}
-<h2>{% trans %}All time{% endtrans %}</h2>
-{% if all_time %}
-{{ board(all_time) }}
-{% else %}
-{# MSG: Shown when nobody qualifies for the all-time leaderboard yet; the number is how many scored songs it takes. #}
-<p>{% trans count=all_time_min_songs %}Sing {{ count }} scored songs to join the all-time board.{% endtrans %}</p>
-{% endif %}
-
-{# Who has sung each song best, most recently sung songs first. #}
-{# MSG: Heading for the list of songs, each with the singers who scored highest on it. #}
-<h2 class="mt-5">{% trans %}Best by song{% endtrans %}</h2>
-{% if song_records %}
-{% for record in song_records %}
-<div class="song-record">
-	<p class="song-record-title has-text-weight-semibold mb-1">{{ record.song }}</p>
-	<table class="table is-fullwidth leaderboard-table mb-4">
-		<tbody>
-			{% for place in record.top %}
-			<tr>
-				<td>{{ loop.index }}</td>
-				<td>{{ place.singer }}</td>
-				<td class="has-text-right">{{ place.total }}</td>
-			</tr>
-			{% endfor %}
-		</tbody>
-	</table>
+{# One board at a time, picked here. #}
+<div class="buttons has-addons leaderboard-tabs mb-4">
+	<a class="button {% if board == 'tonight' %}is-selected{% endif %}"
+		href="{{ url_for('leaderboard.leaderboard', board='tonight') }}">
+		{# MSG: Leaderboard tab: singers ranked by tonight's scores. #}
+		{% trans %}Tonight{% endtrans %}
+	</a>
+	<a class="button {% if board == 'all_time' %}is-selected{% endif %}"
+		href="{{ url_for('leaderboard.leaderboard', board='all_time') }}">
+		{# MSG: Leaderboard tab: singers ranked by every score they have ever had. #}
+		{% trans %}All time{% endtrans %}
+	</a>
+	<a class="button {% if board == 'songs' %}is-selected{% endif %}"
+		href="{{ url_for('leaderboard.leaderboard', board='songs') }}">
+		{# MSG: Leaderboard tab: each song with the singers who scored highest on it. #}
+		{% trans %}Songs{% endtrans %}
+	</a>
 </div>
-{% endfor %}
+
+{% if board == 'tonight' %}
+	{% if rows %}
+	{{ singers_board(rows) }}
+	{% else %}
+	{# MSG: Shown when nobody has a singing score in the current session yet. #}
+	<p>{% trans %}No scores yet tonight. Sing a song all the way through to get on the board!{% endtrans %}</p>
+	{% endif %}
+
+{% elif board == 'all_time' %}
+	{% if rows %}
+	{{ singers_board(rows) }}
+	{% endif %}
+	{# MSG: Explains who is on the all-time board; the number is how many scored songs it takes. #}
+	<p class="leaderboard-note">{% trans count=all_time_min_songs %}Sing {{ count }} scored songs to join the all-time board.{% endtrans %}</p>
+
 {% else %}
-{# MSG: Shown when no song has a singing score yet. #}
-<p>{% trans %}No songs scored yet. Each song's best singers will show here.{% endtrans %}</p>
+	{# Who has sung each song best, most recently sung songs first. #}
+	{% if rows %}
+	<div class="field">
+		<div class="control has-icons-left">
+			{# MSG: Placeholder in the box that finds a song on the leaderboard. #}
+			<input id="song-record-search" class="input" type="text" enterkeyhint="search" autocomplete="off"
+				placeholder="{{ _('Find a song') }}">
+			<span class="icon is-left"><i class="ph ph-magnifying-glass"></i></span>
+		</div>
+	</div>
+
+	{% for record in rows %}
+	{% set winner = record.top[0] %}
+	<div class="song-record" data-title="{{ record.song | lower }}">
+		<p class="song-record-title">{{ record.song }}</p>
+		<p class="song-record-winner is-flex is-align-items-center">
+			<span class="icon"><i class="ph ph-crown"></i></span>
+			<span class="song-record-singer">{{ winner.singer }}</span>
+			<span class="song-record-score ml-auto">{{ winner.total }}</span>
+		</p>
+		{% if record.top | length > 1 %}
+		<p class="song-record-runners-up">
+			{% for place in record.top[1:] %}
+			<span>{{ loop.index + 1 }}. {{ place.singer }} {{ place.total }}</span>
+			{% endfor %}
+		</p>
+		{% endif %}
+	</div>
+	{% endfor %}
+	{# MSG: Shown when the song typed in the search box hasn't been scored. #}
+	<p id="song-record-no-match" class="is-hidden">{% trans %}No scored song matches that.{% endtrans %}</p>
+	{% else %}
+	{# MSG: Shown when no song has a singing score yet. #}
+	<p>{% trans %}No songs scored yet. Each song's best singers will show here.{% endtrans %}</p>
+	{% endif %}
 {% endif %}
 
 {% endblock %}
