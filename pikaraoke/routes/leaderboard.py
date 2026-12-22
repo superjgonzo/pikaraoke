@@ -1,7 +1,7 @@
 """Singing-score leaderboard page."""
 
 import flask_babel
-from flask import render_template
+from flask import render_template, request
 from flask_smorest import Blueprint
 
 from pikaraoke.lib.auth import public
@@ -15,20 +15,39 @@ leaderboard_bp = Blueprint("leaderboard", __name__)
 # spot for good; tonight counts everyone who has sung.
 ALL_TIME_MIN_SONGS = 3
 
+# The page shows one board at a time, picked by a tab: ?board=all_time.
+BOARDS = ("tonight", "all_time", "songs")
+
 
 @leaderboard_bp.route("/leaderboard")
 @public
 def leaderboard() -> str:
-    """Singers ranked by their singing scores, tonight and all time."""
+    """One of three boards: singers ranked tonight, singers ranked of all time,
+    or who has sung each song best."""
     k = get_karaoke_instance()
-    session = k.play_history.get_current_session()
+
+    # Step 1: which tab is open. Anything unknown means the first one.
+    board = request.args.get("board")
+    if board not in BOARDS:
+        board = "tonight"
+
+    # Step 2: look up only the board on show.
+    rows: list[dict] = []
+    if board == "tonight":
+        session = k.play_history.get_current_session()
+        rows = k.scores.get_leaderboard(session["uuid"]) if session else []
+    elif board == "all_time":
+        rows = k.scores.get_leaderboard(min_songs=ALL_TIME_MIN_SONGS)
+    else:
+        rows = k.scores.get_song_records()
+
     return render_template(
         "leaderboard.html",
         site_title=get_site_name(),
         # MSG: Title of the page ranking singers by their singing scores.
         title=_("Leaderboard"),
         scoring_enabled=k.scoring.enabled,
-        tonight=k.scores.get_leaderboard(session["uuid"]) if session else [],
-        all_time=k.scores.get_leaderboard(min_songs=ALL_TIME_MIN_SONGS),
+        board=board,
+        rows=rows,
         all_time_min_songs=ALL_TIME_MIN_SONGS,
     )

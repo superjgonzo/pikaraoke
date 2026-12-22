@@ -190,6 +190,109 @@ class ScoreManager:
         )
         return [dict(row) for row in rows]
 
+    def get_song_records(self, places: int = 3) -> list[dict]:
+        """Who has sung each song best: every scored song with its top singers.
+
+        Each singer appears once per song, with their best score on it, so one
+        person singing a song three times can't fill its whole podium.
+
+        Args:
+            places: How many singers to list per song.
+
+        Returns:
+            Rows of {song, top}, most recently sung song first, where top is
+            a list of {singer, total}, best first. A tie goes to whoever
+            reached that score first. Every scored song is listed, so the
+            page's search can find any of them.
+        """
+        rows = self.db.query(
+            f"""
+            -- Step 1: every score that counts, with the song it was for. A song
+            -- is matched by its lasting identity (its YouTube id if it has one,
+            -- otherwise its title), as play history does, so its records
+            -- survive it being deleted and downloaded again.
+            WITH scored_plays AS (
+                SELECT
+                    COALESCE('y:' || play.youtube_id, 't:' || LOWER(play.song_title)) AS song,
+                    play.song_title,
+                    play.singer_id,
+                    -- Plays are numbered in the order they happened, which
+                    -- tells apart two plays in the same second.
+                    play.id AS play_order,
+                    score.total
+                FROM performance_scores AS score
+                JOIN plays AS play ON play.id = score.play_id
+                WHERE {_COUNTS_ON_LEADERBOARD}
+            ),
+
+            -- Step 2: number each singer's tries at each song from their best
+            -- down. Of two tries with the same score, the earlier comes first:
+            -- that is when they reached it.
+            tries_by_singer AS (
+                SELECT
+                    song,
+                    singer_id,
+                    total,
+                    play_order,
+                    ROW_NUMBER() OVER (
+                        PARTITION BY song, singer_id ORDER BY total DESC, play_order
+                    ) AS place_among_own_tries
+                FROM scored_plays
+            ),
+
+            -- Each singer's best try at each song, and when they first got that score.
+            best_per_singer AS (
+                SELECT song, singer_id, total, play_order AS reached_best_at
+                FROM tries_by_singer
+                WHERE place_among_own_tries = 1
+            ),
+
+            -- Step 3: number the singers on each song from the best (1) down.
+            -- A tie goes to whoever reached that score first.
+            places_on_song AS (
+                SELECT
+                    song,
+                    singer_id,
+                    total,
+                    ROW_NUMBER() OVER (
+                        PARTITION BY song ORDER BY total DESC, reached_best_at
+                    ) AS place
+                FROM best_per_singer
+            ),
+
+            -- Step 4: each song's title (as it was last sung) and when it was
+            -- last sung, to put the songs in order.
+            songs AS (
+                SELECT song, song_title, MAX(play_order) AS last_sung
+                FROM scored_plays
+                GROUP BY song
+            )
+
+            SELECT
+                songs.song,
+                songs.song_title,
+                places_on_song.place,
+                singer.name AS singer,
+                places_on_song.total
+            FROM places_on_song
+            JOIN songs ON songs.song = places_on_song.song
+            JOIN singers AS singer ON singer.id = places_on_song.singer_id
+            WHERE places_on_song.place <= ?
+            ORDER BY songs.last_sung DESC, songs.song, places_on_song.place
+            """,
+            (places,),
+        )
+
+        # One entry per song, its singers in order.
+        records: list[dict] = []
+        for row in rows:
+            if not records or records[-1]["key"] != row["song"]:
+                records.append({"key": row["song"], "song": row["song_title"], "top": []})
+            records[-1]["top"].append({"singer": row["singer"], "total": row["total"]})
+        for record in records:
+            del record["key"]
+        return records
+
     def get_personal_best(self, singer_name: str, exclude_play_id: int | None = None) -> int | None:
         """A singer's best score that counts, or None if they have none.
 
