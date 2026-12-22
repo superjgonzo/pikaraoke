@@ -29,6 +29,7 @@ EXPECTED_PUBLIC_ENDPOINTS = {
     "queue.queue",
     "queue_api.delete_download_error",
     "queue_api.enqueue_form",
+    "queue_api.set_partner",
     "queue_api.get_current_downloads",
     "queue_api.get_queue",
     "queue_api.retry_download_error",

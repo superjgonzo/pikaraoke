@@ -46,6 +46,17 @@ const isMediaPlaying = (media) =>
     media.readyState > 2
   );
 
+// "Ana", or for a duet "Ana (mic 1) & Ben (mic 2)", so the two know which mic
+// to pick up.
+const singersText = (singer, partner) => {
+  if (!partner) {
+    return singer;
+  }
+  return PikaraokeConfig.translations.duetSingers
+    .replace("{mic1}", singer)
+    .replace("{mic2}", partner);
+};
+
 const formatTime = (seconds) => {
   if (isNaN(seconds)) {
     return "00:00";
@@ -387,14 +398,14 @@ const handleNowPlayingUpdate = (np) => {
         `<span class='is-size-6 has-text-success'><b>Key</b>: ${getSemitonesLabel(np.now_playing_transpose)} </span>`
       );
     }
-    $("#now-playing-singer").text(np.now_playing_user);
+    $("#now-playing-singer").text(singersText(np.now_playing_user, np.now_playing_partner));
     $("#now-playing").fadeIn();
   } else {
     $("#now-playing").fadeOut();
   }
   if (np.up_next) {
     $("#up-next-song").text(np.up_next);
-    $("#up-next-singer").text(np.next_user);
+    $("#up-next-singer").text(singersText(np.next_user, np.next_partner));
     $("#up-next").fadeIn();
   } else {
     $("#up-next").fadeOut();

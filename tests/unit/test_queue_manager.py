@@ -584,6 +584,30 @@ class TestQueueManagerRandom:
         assert len(qm.queue) == 2
 
 
+class TestQueueManagerPartner:
+    """A duet partner, singing a queued song on mic 2 with whoever queued it."""
+
+    def test_a_song_is_a_solo_until_a_partner_is_named(self, queue_manager):
+        queue_manager.enqueue("/songs/a---abc.mp4", "Ana")
+        assert queue_manager.queue[0]["partner"] is None
+
+        assert queue_manager.set_partner("/songs/a---abc.mp4", "Ben")
+        assert queue_manager.queue[0]["partner"] == "Ben"
+
+        assert queue_manager.set_partner("/songs/a---abc.mp4", None)
+        assert queue_manager.queue[0]["partner"] is None
+
+    def test_a_song_not_queued_gets_no_partner(self, queue_manager):
+        assert not queue_manager.set_partner("/songs/missing---abc.mp4", "Ben")
+
+    def test_renaming_a_singer_renames_them_as_a_partner_too(self, queue_manager):
+        queue_manager.enqueue("/songs/a---abc.mp4", "Ana", partner="Bne")
+        moved = queue_manager.rename_singer("bne", "Ben")
+        assert queue_manager.queue[0]["partner"] == "Ben"
+        # The song is still Ana's, so it isn't counted as one of Ben's.
+        assert moved == 0
+
+
 class TestQueueManagerUpdateSongPath:
     """Test carrying a queue entry over to a renamed file."""
 
@@ -597,6 +621,7 @@ class TestQueueManagerUpdateSongPath:
             "file": "/songs/new---abc.mp4",
             "title": "new",
             "semitones": 2,
+            "partner": None,
         }
 
     def test_a_song_that_is_not_queued_changes_nothing(self, queue_manager):

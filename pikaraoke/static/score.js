@@ -254,14 +254,38 @@ function showBreakdown(container, measured, compact = false) {
 // ---- Duets ------------------------------------------------------------------
 
 // What to show for the server's answer: one score, or two after a duet (mic 1
-// first). Only mic 1's score can be a personal best: it is the one saved.
+// first). Each can be a personal best: mic 2's is saved for a named partner.
 function scoresToShow(realScore) {
   const firstMic = resolveScoreDisplay(realScore);
   const secondMic = realScore?.second_mic;
   if (!secondMic) {
     return [firstMic];
   }
-  return [firstMic, resolveScoreDisplay({ ...secondMic, personal_best: false })];
+  return [firstMic, resolveScoreDisplay(secondMic)];
+}
+
+// The names over a duet's two scores: the two singers when a partner was
+// named, otherwise just "Mic 1" and "Mic 2".
+function duetLabels(realScore) {
+  const t = PikaraokeConfig.translations;
+  const partner = realScore?.second_mic?.singer;
+  return partner ? [realScore.singer, partner] : [t.mic1, t.mic2];
+}
+
+// A named duet's team score, between the two singers' scores.
+function showTogether(numbers, together) {
+  const part = document.createElement("div");
+  part.className =
+    "score-together is-flex is-flex-direction-column is-align-items-center is-justify-content-center";
+  const label = document.createElement("div");
+  label.className = "score-together-label";
+  label.textContent = PikaraokeConfig.translations.together;
+  const value = document.createElement("div");
+  value.className = "score-together-value";
+  value.textContent = String(together);
+  part.append(label, value);
+  const secondMic = numbers[1].parentElement;
+  secondMic.parentElement.insertBefore(part, secondMic);
 }
 
 // The score that sets the cheer: the higher one, or mic 1's on a tie.
@@ -323,14 +347,10 @@ async function startScore(staticPath, realScorePromise = Promise.resolve(undefin
   // the drum roll does not start until the answer is in. That way the roll's
   // final hit always lands on the reveal. (With scoring off this is instant.)
   // After a duet, the one spinning number becomes two, one per mic.
-  const shown = scoresToShow(await realScorePromise);
+  const realScore = await realScorePromise;
+  const shown = scoresToShow(realScore);
   const isDuet = shown.length === 2;
-  const numbers = isDuet
-    ? showDuetNumbers(scoreNumber, [
-        PikaraokeConfig.translations.mic1,
-        PikaraokeConfig.translations.mic2,
-      ])
-    : [scoreNumber];
+  const numbers = isDuet ? showDuetNumbers(scoreNumber, duetLabels(realScore)) : [scoreNumber];
   const finalScore = higherOf(shown);
 
   // Step 3: the drum roll, with the reels stopping on its final hit.
@@ -353,9 +373,13 @@ async function startScore(staticPath, realScorePromise = Promise.resolve(undefin
     showBreakdown(breakdown, finalScore.measured);
   }
 
-  // In a duet, light up the winner (nobody on a tie).
+  // In a duet, light up the winner (nobody on a tie), and for a named duet
+  // show their team score between the two.
   if (isDuet && shown[0].value !== shown[1].value) {
     numbers[shown.indexOf(finalScore)].parentElement.classList.add("is-higher");
+  }
+  if (isDuet && realScore?.together != null) {
+    showTogether(numbers, realScore.together);
   }
 
   // Step 4: the verdict.

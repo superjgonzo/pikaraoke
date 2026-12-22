@@ -42,6 +42,7 @@ class PlaybackController:
         now_playing: Title of the currently playing song.
         now_playing_filename: File path of the currently playing song.
         now_playing_user: User who queued the current song.
+        now_playing_partner: Who sings it with them on mic 2, if it's a duet.
         now_playing_transpose: Semitones to transpose current song.
         now_playing_duration: Duration of current song in seconds.
         now_playing_url: Stream URL for current song.
@@ -56,6 +57,7 @@ class PlaybackController:
     now_playing: str | None = None
     now_playing_filename: str | None = None
     now_playing_user: str | None = None
+    now_playing_partner: str | None = None
     now_playing_transpose: int = 0
     now_playing_duration: int | None = None
     now_playing_url: str | None = None
@@ -359,6 +361,7 @@ class PlaybackController:
             "now_playing": self.now_playing,
             "playback_id": self.playback_id,
             "now_playing_user": self.now_playing_user,
+            "now_playing_partner": self.now_playing_partner,
             "now_playing_duration": self.now_playing_duration,
             "now_playing_transpose": self.now_playing_transpose,
             "now_playing_url": self.now_playing_url,
@@ -373,6 +376,7 @@ class PlaybackController:
         self.now_playing = None
         self.now_playing_filename = None
         self.now_playing_user = None
+        self.now_playing_partner = None
         self.now_playing_url = None
         self.now_playing_subtitle_url = None
         self.is_paused = True

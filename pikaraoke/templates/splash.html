@@ -30,6 +30,10 @@
       mic1: {{ _('Mic 1') | tojson }},
       {# MSG: Label over the second microphone's score on the score screen after a duet #}
       mic2: {{ _('Mic 2') | tojson }},
+      {# MSG: Score screen, over a duet's team score: the two singers' scores averaged. #}
+      together: {{ _('Together') | tojson }},
+      {# MSG: TV screen, naming the two singers of a duet. {mic1} and {mic2} are their names; keep them as they are. #}
+      duetSingers: {{ _('{mic1} (mic 1) & {mic2} (mic 2)') | tojson }},
       {# MSG: Score screen heading over how much of the singing used the song's own notes #}
       rightNotesLabel: {{ _('Right notes') | tojson }},
       {# MSG: Score screen, after a percentage such as "72%" #}

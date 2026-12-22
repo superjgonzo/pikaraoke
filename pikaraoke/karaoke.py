@@ -339,6 +339,7 @@ class Karaoke:
                 self.playback_controller.now_playing_transpose,
             ),
             get_song_length=lambda: self.playback_controller.now_playing_duration,
+            get_partner=lambda: self.playback_controller.now_playing_partner,
         )
 
         # Fills songs.duration as songs are played and queued (subscribes itself).
@@ -620,6 +621,11 @@ class Karaoke:
             now_playing_matches = (
                 self.playback_controller.now_playing_user or ""
             ).lower() == old_name.lower()
+            # Someone who has only ever sung mic 2 in a duet still owns that:
+            # renaming them has to reach those songs too.
+            is_a_partner = (
+                self.playback_controller.now_playing_partner or ""
+            ).lower() == old_name.lower() or self.queue_manager.has_partner(old_name)
 
             # new_name is a different singer that already exists: a merge.
             if (
@@ -630,6 +636,7 @@ class Karaoke:
                 owns = (
                     old_singer is not None
                     or now_playing_matches
+                    or is_a_partner
                     or self.queue_manager.has_user(old_name)
                 )
                 # A name with data cannot climb onto another (that is the admin's
@@ -642,8 +649,10 @@ class Karaoke:
             moved = self.queue_manager.rename_singer(old_name, new_name)
             if now_playing_matches:
                 self.playback_controller.now_playing_user = new_name
+            if (self.playback_controller.now_playing_partner or "").lower() == old_name.lower():
+                self.playback_controller.now_playing_partner = new_name
             self.play_history.rename_current_performer(old_name, new_name)
-            owned = old_singer is not None or now_playing_matches or moved > 0
+            owned = old_singer is not None or now_playing_matches or is_a_partner or moved > 0
 
         if not owned:
             # Nothing moved: the device is just naming itself, stage A's behaviour.
@@ -671,12 +680,19 @@ class Karaoke:
             return "reserved"
 
         with self._playback_lock:
+            # Read the two singers first: after the merge the loser is retired.
+            loser = self.singer_manager.find(loser_name)
+            survivor = self.singer_manager.find(survivor_name)
             # Validates both names before anything on the queue or screen moves.
             if not self.singer_manager.merge(loser_name, survivor_name):
                 return "unknown"
+            # Duets they sang on mic 2 aren't their plays, so move them as well.
+            self.scores.move_duets(loser["id"], survivor["id"])
             self.queue_manager.rename_singer(loser_name, survivor_name)
             if (self.playback_controller.now_playing_user or "").lower() == loser_name.lower():
                 self.playback_controller.now_playing_user = survivor_name
+            if (self.playback_controller.now_playing_partner or "").lower() == loser_name.lower():
+                self.playback_controller.now_playing_partner = survivor_name
             self.play_history.rename_current_performer(loser_name, survivor_name)
 
         self.events.emit("queue_update")
@@ -716,15 +732,73 @@ class Karaoke:
         """
         filename = self.playback_controller.now_playing_filename
         user = self.playback_controller.now_playing_user
+        partner = self.playback_controller.now_playing_partner
         if filename is None or user is None:
             return False
-        queued, message = self.queue_manager.enqueue(filename, user, semitones, True)
+        queued, message = self.queue_manager.enqueue(
+            filename, user, semitones, True, partner=partner
+        )
         if not queued:
             # Skipping a refused requeue would strand the singer with nothing to restart.
             self.log_and_send(str(message), "danger")
             return False
         self.playback_controller.skip(log_action=False, reason=reason)
         return True
+
+    def set_partner(
+        self, song_file: str | None, partner: str | None, playback_id: str | None = None
+    ) -> str:
+        """Name who sings a song with its singer, on mic 2, or None for a solo.
+
+        Works on the song playing now (the score at the end then counts for
+        both of them) as well as on a queued one.
+
+        Args:
+            song_file: A queued song, or None for the song playing now.
+            playback_id: For the song playing now: the playback the request
+                was made for. If that song has ended and another started, the
+                request is refused rather than landing on the wrong singer.
+
+        Returns:
+            "set"; "not_found" if the song is neither playing nor queued; or
+            "same_singer" if the partner is the song's own singer.
+        """
+        # A name an admin merged into another is that other singer now.
+        if partner:
+            partner = self.singer_manager.merged_into_name(partner) or partner
+
+        # Step 1: whose song it is, playing or queued.
+        with self._playback_lock:
+            playing_file = self.playback_controller.now_playing_filename
+            if song_file is None:
+                # The playing song, as long as it is still the same playback.
+                is_playing_now = (
+                    playing_file is not None
+                    and playback_id is not None
+                    and str(self.playback_controller.playback_id) == str(playback_id)
+                )
+            else:
+                is_playing_now = song_file == playing_file
+            if is_playing_now:
+                owner = self.playback_controller.now_playing_user
+            else:
+                owner = self.queue_manager.get_song_user(song_file)
+        if owner is None:
+            return "not_found"
+        if partner and partner.lower() == owner.lower():
+            return "same_singer"
+
+        # Step 2: set it. The queue sends its own updates; for the playing song
+        # they're sent here, after the lock is let go (as merge_singers does).
+        if not is_playing_now:
+            if song_file is None:
+                return "not_found"
+            return "set" if self.queue_manager.set_partner(song_file, partner) else "not_found"
+        with self._playback_lock:
+            self.playback_controller.now_playing_partner = partner
+        self.events.emit("now_playing_update")
+        self.events.emit("queue_update")
+        return "set"
 
     def transpose_current(self, semitones: int) -> None:
         """Restart the current song in a new key and remember it for the singer.
@@ -844,6 +918,7 @@ class Karaoke:
             **playback_state,
             "up_next": next_song["title"] if next_song else None,
             "next_user": next_song["user"] if next_song else None,
+            "next_partner": next_song.get("partner") if next_song else None,
             # Drive the waiting-song panel: the control box when autoplay is off,
             # showing and setting the key the next song will start in.
             "autoplay": self.preferences.get_or_default("autoplay"),
@@ -943,6 +1018,8 @@ class Karaoke:
                             self.playback_controller.claim(song["file"])
                     if not song:
                         continue
+                    # Before play_file, which tells the screens the song started.
+                    self.playback_controller.now_playing_partner = song.get("partner")
                     result = self.playback_controller.play_file(
                         song["file"], song["user"], song["semitones"]
                     )

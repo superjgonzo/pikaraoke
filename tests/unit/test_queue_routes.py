@@ -460,3 +460,43 @@ class TestQueueEditSocketUpdates:
 
         assert response.get_json()["success"] is False
         mock_karaoke.singer_manager.save_key.assert_not_called()
+
+
+class TestSetPartner:
+    """POST /api/queue/partner: anyone can name a duet partner."""
+
+    @pytest.fixture
+    def karaoke(self):
+        with patch("pikaraoke.routes.queue_api.get_karaoke_instance") as get_instance:
+            k = MagicMock()
+            k.set_partner.return_value = "set"
+            get_instance.return_value = k
+            yield k
+
+    def test_names_a_partner(self, client, karaoke):
+        response = client.post("/api/queue/partner", data={"song": "/s/a.mp4", "partner": " Ben "})
+        assert response.status_code == 200
+        karaoke.set_partner.assert_called_once_with("/s/a.mp4", "Ben", None)
+
+    def test_the_playing_song_is_named_by_its_playback(self, client, karaoke):
+        client.post("/api/queue/partner", data={"partner": "Ben", "playback_id": "play-1"})
+        karaoke.set_partner.assert_called_once_with(None, "Ben", "play-1")
+
+    def test_an_empty_partner_makes_it_a_solo(self, client, karaoke):
+        client.post("/api/queue/partner", data={"song": "/s/a.mp4", "partner": ""})
+        karaoke.set_partner.assert_called_once_with("/s/a.mp4", None, None)
+
+    def test_a_name_with_html_is_refused(self, client, karaoke):
+        response = client.post("/api/queue/partner", data={"song": "/s/a.mp4", "partner": "<b>"})
+        assert response.status_code == 422
+        karaoke.set_partner.assert_not_called()
+
+    def test_singing_with_yourself_is_refused(self, client, karaoke):
+        karaoke.set_partner.return_value = "same_singer"
+        response = client.post("/api/queue/partner", data={"song": "/s/a.mp4", "partner": "Ana"})
+        assert response.status_code == 400
+
+    def test_a_song_that_has_gone(self, client, karaoke):
+        karaoke.set_partner.return_value = "not_found"
+        response = client.post("/api/queue/partner", data={"song": "/s/a.mp4", "partner": "Ben"})
+        assert response.status_code == 404

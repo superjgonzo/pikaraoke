@@ -7,7 +7,7 @@ from pikaraoke.lib.karaoke_database import KaraokeDatabase
 from pikaraoke.lib.play_history_manager import PlayHistoryManager
 from pikaraoke.lib.singer_manager import SingerManager
 from pikaraoke.lib.singing_scores.judging import SCORER_VERSION, PerformanceScore
-from pikaraoke.lib.singing_scores.storage import ScoreManager
+from pikaraoke.lib.singing_scores.storage import ScoreManager, together_score
 
 
 @pytest.fixture
@@ -142,14 +142,7 @@ class TestLeaderboard:
         ]
 
 
-class TestSongLeaderboardAndBests:
-    def test_song_leaderboard(self, perform, scores, song_id):
-        perform("Ana", 70)
-        perform("Ben", 95)
-        perform("Cy", 80, reason="skip")
-        board = scores.get_song_leaderboard(song_id)
-        assert [(r["singer"], r["total"]) for r in board] == [("Ben", 95), ("Ana", 70)]
-
+class TestPersonalBests:
     def test_personal_best_excludes_the_play_just_scored(self, perform, scores):
         perform("Ana", 80)
         latest = perform("Ana", 90)
@@ -160,24 +153,37 @@ class TestSongLeaderboardAndBests:
         assert scores.get_personal_best("Nobody") is None
 
 
+@pytest.fixture
+def sing(db, history, events, scores, singers):
+    """Sing any song (made on first use) and score it. With a partner, it's a
+    duet: the partner sang mic 2 and scored partner_total."""
+
+    def _sing(
+        singer: str,
+        song: str,
+        total: int | None,
+        reason: str = "complete",
+        partner: str | None = None,
+        partner_total: int | None = None,
+    ) -> int:
+        youtube_id = song.lower().replace(" ", "")[:11].ljust(11, "x")
+        path = f"/songs/{song}.mp4"
+        if db.get_song_identity(path)[0] is None:
+            db.insert_songs([{"file_path": path, "youtube_id": youtube_id, "format": "mp4"}])
+        history.record_play(db.get_song_identity(path)[0], youtube_id, singer, song)
+        play_id = history.db.query("SELECT MAX(id) AS id FROM plays")[0]["id"]
+        scores.save(play_id, result(total))
+        if partner:
+            partner_id = singers.get_or_create(partner)
+            scores.save_duet_partner(play_id, partner_id, result(partner_total, "right"))
+        events.emit("song_ended", reason)
+        return play_id
+
+    return _sing
+
+
 class TestSongRecords:
     """Best by song: each song with the singers who scored highest on it."""
-
-    @pytest.fixture
-    def sing(self, db, history, events, scores):
-        """Sing any song (made on first use) and score it."""
-
-        def _sing(singer: str, song: str, total: int | None, reason: str = "complete") -> None:
-            youtube_id = song.lower().replace(" ", "")[:11].ljust(11, "x")
-            path = f"/songs/{song}.mp4"
-            if db.get_song_identity(path)[0] is None:
-                db.insert_songs([{"file_path": path, "youtube_id": youtube_id, "format": "mp4"}])
-            history.record_play(db.get_song_identity(path)[0], youtube_id, singer, song)
-            play_id = history.db.query("SELECT MAX(id) AS id FROM plays")[0]["id"]
-            scores.save(play_id, result(total))
-            events.emit("song_ended", reason)
-
-        return _sing
 
     def test_each_song_lists_its_best_singers(self, sing, scores):
         sing("Ana", "Jolene", 70)
@@ -229,3 +235,65 @@ class TestSongRecords:
         sing("Ana", "Jolene", 95, reason="skip")
         sing("Ben", "Jolene", None)
         assert scores.get_song_records() == []
+
+
+class TestDuets:
+    """A duet partner's score counts for them, and duets have their own records."""
+
+    def test_the_partner_is_on_the_leaderboard(self, sing, scores):
+        sing("Ana", "Jolene", 80, partner="Ben", partner_total=70)
+        board = {row["singer"]: row["best"] for row in scores.get_leaderboard()}
+        assert board == {"Ana": 80, "Ben": 70}
+
+    def test_the_partner_is_on_the_songs_record(self, sing, scores):
+        sing("Ana", "Jolene", 60, partner="Ben", partner_total=90)
+        top = scores.get_song_records()[0]["top"]
+        assert top == [{"singer": "Ben", "total": 90}, {"singer": "Ana", "total": 60}]
+
+    def test_the_partner_has_a_personal_best(self, sing, scores):
+        latest = sing("Ana", "Jolene", 60, partner="Ben", partner_total=90)
+        assert scores.get_personal_best("Ben") == 90
+        assert scores.get_personal_best("Ben", exclude_play_id=latest) is None
+
+    def test_an_unjudged_partner_does_not_count(self, sing, scores):
+        sing("Ana", "Jolene", 80, partner="Ben", partner_total=None)
+        assert [row["singer"] for row in scores.get_leaderboard()] == ["Ana"]
+
+    def test_together_score(self):
+        assert together_score(80, 71) == 76  # 75.5 rounds up
+        assert together_score(80, None) is None
+
+    def test_duet_records_rank_pairs_by_their_together_score(self, sing, scores):
+        sing("Ana", "Jolene", 80, partner="Ben", partner_total=70)  # together 75
+        sing("Cy", "Jolene", 90, partner="Di", partner_total=90)  # together 90
+        assert scores.get_duet_records() == [
+            {
+                "song": "Jolene",
+                "top": [
+                    {"singers": ["Cy", "Di"], "together": 90},
+                    {"singers": ["Ana", "Ben"], "together": 75},
+                ],
+            }
+        ]
+
+    def test_a_pair_is_the_same_whichever_mic_they_held(self, sing, scores):
+        sing("Ana", "Jolene", 60, partner="Ben", partner_total=60)
+        sing("Ben", "Jolene", 80, partner="Ana", partner_total=80)
+        top = scores.get_duet_records()[0]["top"]
+        assert top == [{"singers": ["Ben", "Ana"], "together": 80}]
+
+    def test_solos_and_skipped_duets_are_not_duet_records(self, sing, scores):
+        sing("Ana", "Jolene", 80)
+        sing("Ana", "Jolene", 80, reason="skip", partner="Ben", partner_total=80)
+        assert scores.get_duet_records() == []
+
+    def test_a_merge_moves_the_partners_duets(self, sing, scores, singers):
+        play_id = sing("Ana", "Jolene", 80, partner="Bne", partner_total=70)
+        scores.move_duets(singers.get_or_create("Bne"), singers.get_or_create("Ben"))
+        assert scores.get_duet_partner(play_id)["singer"] == "Ben"
+
+    def test_deleting_the_partner_deletes_their_duet_appearances(self, sing, scores, singers):
+        play_id = sing("Ana", "Jolene", 80, partner="Ben", partner_total=70)
+        singers.delete_singer("Ben")
+        assert scores.get_duet_partner(play_id) is None
+        assert scores.get(play_id)["total"] == 80  # Ana's own score stays

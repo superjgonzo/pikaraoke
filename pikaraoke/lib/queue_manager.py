@@ -118,8 +118,13 @@ class QueueManager:
         semitones: int = 0,
         add_to_front: bool = False,
         log_action: bool = True,
+        partner: str | None = None,
     ) -> list[bool | str]:
-        """Add a song to the queue. Returns [success, message]."""
+        """Add a song to the queue. Returns [success, message].
+
+        partner: who sings it with them on mic 2, if it's a duet. Usually set
+        later with set_partner; passed here when a song is re-queued to restart.
+        """
         title = self._resolve_title(song_path)
 
         if self.is_song_in_queue(song_path):
@@ -142,6 +147,8 @@ class QueueManager:
             "file": song_path,
             "title": title,
             "semitones": semitones,
+            # A duet partner on mic 2, or None for a solo.
+            "partner": partner,
         }
         if add_to_front:
             # MSG: Message shown after the song is added to the top of the queue
@@ -195,6 +202,11 @@ class QueueManager:
         singer = name.lower()
         return any(item["user"].lower() == singer for item in self.queue)
 
+    def has_partner(self, name: str) -> bool:
+        """Whether this name sings mic 2 on any queued song (case-insensitively)."""
+        partner = name.lower()
+        return any((item.get("partner") or "").lower() == partner for item in self.queue)
+
     def rename_singer(self, old_name: str, new_name: str) -> int:
         """Re-attribute every queued item from old_name to new_name, and count them.
 
@@ -210,6 +222,9 @@ class QueueManager:
             if item["user"].lower() == old:
                 item["user"] = new_name
                 moved += 1
+            # A duet partner is renamed too, but isn't counted: the song isn't theirs.
+            if (item.get("partner") or "").lower() == old:
+                item["partner"] = new_name
         return moved
 
     def queue_add_random(self, amount: int) -> bool:
@@ -327,6 +342,17 @@ class QueueManager:
             logging.error("Song not found in queue: " + song_path)
             return False
         self.queue[index]["semitones"] = semitones
+        self._events.emit("now_playing_update")
+        return True
+
+    def set_partner(self, song_path: str, partner: str | None) -> bool:
+        """Name who sings a queued song with its singer, on mic 2, or None to
+        make it a solo again. Returns False if the song is not in the queue."""
+        index = self._find_song_index(song_path)
+        if index == -1:
+            return False
+        self.queue[index]["partner"] = partner
+        self._events.emit("queue_update")
         self._events.emit("now_playing_update")
         return True
 
