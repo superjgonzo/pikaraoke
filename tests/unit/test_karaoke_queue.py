@@ -501,6 +501,24 @@ class TestRenameSinger:
         assert mock_karaoke.play_history._current_performer == "Davey"
         mock_karaoke.singer_manager.rename.assert_called_once_with("Dvae", "Davey")
 
+    def test_someone_who_is_only_a_partner_is_renamed_everywhere(self, mock_karaoke):
+        # Bne has never queued a song, only been named as a partner.
+        mock_karaoke.queue_manager.enqueue("/songs/s1---abc.mp4", "Ana", partner="Bne")
+        mock_karaoke.playback_controller.now_playing_user = "Cy"
+        mock_karaoke.playback_controller.now_playing_partner = "Bne"
+
+        assert mock_karaoke.rename_singer("Bne", "Ben") == "renamed"
+        assert mock_karaoke.queue_manager.queue[0]["partner"] == "Ben"
+        assert mock_karaoke.playback_controller.now_playing_partner == "Ben"
+
+    def test_a_partner_cannot_climb_onto_another_singers_name(self, mock_karaoke):
+        mock_karaoke.singer_manager.find.side_effect = lambda n: (
+            self._row(2, "Ben") if n.lower() == "ben" else None
+        )
+        mock_karaoke.queue_manager.enqueue("/songs/s1---abc.mp4", "Ana", partner="Bne")
+        assert mock_karaoke.rename_singer("Bne", "Ben") == "taken"
+        assert mock_karaoke.queue_manager.queue[0]["partner"] == "Bne"
+
     def test_nothing_owned_is_adoption(self, mock_karaoke):
         assert mock_karaoke.rename_singer("Dvae", "Davey") == "adopt"
         mock_karaoke.singer_manager.rename.assert_not_called()
@@ -601,11 +619,20 @@ class TestSetPartner:
     def test_no_song_means_the_playing_one(self, mock_karaoke):
         mock_karaoke.playback_controller.now_playing_filename = "/songs/s1---abc.mp4"
         mock_karaoke.playback_controller.now_playing_user = "Ana"
-        assert mock_karaoke.set_partner(None, "Ben") == "set"
+        mock_karaoke.playback_controller.playback_id = "play-1"
+        assert mock_karaoke.set_partner(None, "Ben", "play-1") == "set"
         assert mock_karaoke.playback_controller.now_playing_partner == "Ben"
 
+    def test_a_choice_made_as_the_song_ended_does_not_land_on_the_next(self, mock_karaoke):
+        # The picker was opened for playback "play-1", but "play-2" is on now.
+        mock_karaoke.playback_controller.now_playing_filename = "/songs/s2---abc.mp4"
+        mock_karaoke.playback_controller.now_playing_user = "Cy"
+        mock_karaoke.playback_controller.playback_id = "play-2"
+        assert mock_karaoke.set_partner(None, "Ben", "play-1") == "not_found"
+        assert mock_karaoke.playback_controller.now_playing_partner is None
+
     def test_no_song_and_nothing_playing(self, mock_karaoke):
-        assert mock_karaoke.set_partner(None, "Ben") == "not_found"
+        assert mock_karaoke.set_partner(None, "Ben", "play-1") == "not_found"
 
     def test_back_to_a_solo(self, mock_karaoke):
         mock_karaoke.queue_manager.enqueue("/songs/s1---abc.mp4", "Ana", partner="Ben")

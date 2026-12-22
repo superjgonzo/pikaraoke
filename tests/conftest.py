@@ -144,6 +144,7 @@ class MockPlaybackController:
     now_playing_filename: str | None = None
     now_playing_user: str | None = None
     now_playing_partner: str | None = None
+    playback_id: str | None = None
     now_playing_transpose: int = 0
     now_playing_duration: int | None = None
     now_playing_url: str | None = None

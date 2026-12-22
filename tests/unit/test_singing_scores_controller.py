@@ -401,6 +401,58 @@ class TestScoringController:
         assert history.current_play_id is None
         assert scores.get(play_id)["total"] is not None
 
+    @pytest.mark.parametrize("change", ["rename", "merge"])
+    def test_a_partner_renamed_or_merged_while_scoring_gets_the_score(
+        self,
+        db,
+        scores,
+        history,
+        preferences,
+        events,
+        mic_recorder,
+        fake_pw_record,
+        now_playing,
+        monkeypatch,
+        change,
+    ):
+        """Scoring waits, and meanwhile the partner's name can change. The
+        score must go to who they are now, not bring back the old name."""
+        monkeypatch.setattr(MicRecorder, "available", staticmethod(lambda: True))
+        fake_pw_record.duet = True
+        now_playing["partner"] = "Bne"
+        singers = history.singers
+        if change == "merge":
+            singers.get_or_create("Ben")
+
+        def change_name_mid_scoring(func, args):
+            if change == "rename":
+                singers.rename("Bne", "Ben")
+            else:
+                singers.merge("Bne", "Ben")
+            return func(*args)
+
+        controller = ScoringController(
+            db=db,
+            scores=scores,
+            history=history,
+            preferences=preferences,
+            events=events,
+            recorder=mic_recorder,
+            get_now_playing=lambda: (now_playing["file"], now_playing["user"], 0),
+            get_partner=lambda: now_playing["partner"],
+            run_in_thread=change_name_mid_scoring,
+            run_in_background=lambda func: func(),
+        )
+        start_performance(events, history, db)
+
+        result = controller.finish()
+
+        assert scores.get_duet_partner(history.current_play_id)["singer"] == "Ben"
+        assert result["second_mic"]["singer"] == "Ben"
+        if change == "rename":
+            # The old name isn't brought back as a new singer.
+            assert singers.find("Bne") is None
+
     def test_shutdown_stops_and_deletes_the_recording(
         self, controller, events, mic_recorder, tmp_path
     ):

@@ -154,6 +154,9 @@ class ScoringController:
         song_file, singer, transpose = self._get_now_playing()
         song_length = self._get_song_length()
         partner = self._get_partner()
+        # The partner as a singer row, not a name: their name could be changed
+        # (or merged into someone else's) while the scoring below waits.
+        partner_id = self._history.singers.get_or_create(partner) if partner else None
 
         # Step 2: stop recording.
         recording = self._recorder.stop()
@@ -186,9 +189,13 @@ class ScoringController:
         if play_id is not None:
             self._scores.save(play_id, score)
             is_personal_best = self._beats_previous_best(singer, play_id, score.total)
-            if partner and second_mic:
-                partner_id = self._history.singers.get_or_create(partner)
-                self._scores.save_duet_partner(play_id, partner_id, second_mic)
+            # Whoever the partner is now, after any rename or merge.
+            current_partner = (
+                self._history.singers.current_singer(partner_id) if partner_id else None
+            )
+            if current_partner and second_mic:
+                partner = current_partner["name"]
+                self._scores.save_duet_partner(play_id, current_partner["id"], second_mic)
                 partner_is_personal_best = self._beats_previous_best(
                     partner, play_id, second_mic.total
                 )

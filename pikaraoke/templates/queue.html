@@ -148,8 +148,9 @@
   var duetButtonTitle = {{ _('Sing as a duet') | tojson }};
 
   // "Ana", or "Ana & Ben" in a duet, then the duet button. file is the queued
-  // song's file, or "" for the song playing now.
-  function singersHtml(user, partner, file) {
+  // song's file, or "" for the song playing now, which is named by its
+  // playbackId instead (so a choice made as it ends can't land on the next).
+  function singersHtml(user, partner, file, playbackId) {
     var names = escapeHtml(user);
     if (partner) {
       names += ' &amp; ' + escapeHtml(partner);
@@ -159,6 +160,7 @@
     html += '<a class="duet-btn has-text-grey-light ml-2" href="#"';
     html += ' data-file="' + escape(file) + '" data-user="' + escape(user) + '"';
     html += ' data-partner="' + escape(partner || '') + '"';
+    html += ' data-playback-id="' + escape(playbackId || '') + '"';
     html += ' title="' + escapeHtml(duetButtonTitle) + '" aria-label="' + escapeHtml(duetButtonTitle) + '">';
     html += '<span class="icon is-small"><i class="ph ' + icon + '"></i></span></a>';
     return html;
@@ -180,7 +182,7 @@
 
     html += '<td>';
     html += '<div class="is-flex is-flex-wrap-wrap is-align-items-baseline">';
-    html += singersHtml(np.now_playing_user, np.now_playing_partner, '');
+    html += singersHtml(np.now_playing_user, np.now_playing_partner, '', np.playback_id);
     html += '<span class="is-hidden-mobile has-text-grey-light mx-2">&bull;</span>';
     html += '<span class="has-text-weight-bold has-text-white is-hidden-mobile">' + escapeHtml(np.now_playing) + '</span>';
     html += '<span class="is-size-7 has-text-weight-bold has-text-white is-hidden-tablet" style="width: 100%;">' + escapeHtml(np.now_playing) + '</span>';
@@ -402,7 +404,7 @@
 
     html += '<td>';
     html += '<div class="is-flex is-flex-wrap-wrap is-align-items-baseline">';
-    html += singersHtml(e.user, e.partner, e.file);
+    html += singersHtml(e.user, e.partner, e.file, '');
     html += '<span class="is-hidden-mobile has-text-grey-light mx-2">&bull;</span>';
     html += '<span class="is-hidden-mobile">' + escapeHtml(e.title) + '</span>';
     html += '<span class="is-size-7 is-hidden-tablet" style="width: 100%;">' + escapeHtml(e.title) + '</span>';
@@ -565,7 +567,7 @@
 
   // The partner picker. Suggests the names already on the queue (everyone
   // can see those), other than the song's own singer; any name can be typed.
-  window.partnerPicker = { file: '', user: '' };
+  window.partnerPicker = { file: '', playbackId: '', user: '' };
 
   function namesOnTheQueue(exceptName) {
     var names = [];
@@ -589,8 +591,8 @@
     return names;
   }
 
-  window.openPartnerPicker = function (file, user, partner) {
-    window.partnerPicker = { file: file, user: user };
+  window.openPartnerPicker = function (file, playbackId, user, partner) {
+    window.partnerPicker = { file: file, playbackId: playbackId, user: user };
     $('#partner-modal-title').text(partnerPickerTitle.replace('{name}', user));
     $('#partner-mic-1').text(user);
     $('#partner-name').val(partner);
@@ -614,6 +616,8 @@
     var data = { partner: partner };
     if (window.partnerPicker.file) {
       data.song = window.partnerPicker.file;
+    } else {
+      data.playback_id = window.partnerPicker.playbackId;
     }
     $.post(window.pikaraokeConfig.basePath + '/api/queue/partner', data)
       .done(function () {
@@ -662,10 +666,12 @@
         .on('click.duet', '.duet-btn', function (e) {
           e.preventDefault();
           var $btn = $(this);
+          // attr, not data: jQuery's data() would turn a number-like id into a number.
           openPartnerPicker(
-            decodeURIComponent($btn.data('file')),
-            decodeURIComponent($btn.data('user')),
-            decodeURIComponent($btn.data('partner'))
+            decodeURIComponent($btn.attr('data-file')),
+            decodeURIComponent($btn.attr('data-playback-id')),
+            decodeURIComponent($btn.attr('data-user')),
+            decodeURIComponent($btn.attr('data-partner'))
           );
         })
         .on('click.duet', '.partner-suggestion', function () {

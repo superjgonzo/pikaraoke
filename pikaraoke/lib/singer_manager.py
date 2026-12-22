@@ -342,6 +342,26 @@ class SingerManager:
         )
         return rows[0]["survivor"] if rows else None
 
+    def current_singer(self, singer_id: int) -> dict | None:
+        """The singer a row stands for now: itself, or, if an admin merged it
+        away (perhaps more than once), the singer it ended up in.
+
+        Returns {id, name}, or None if the row is gone. Lets something that
+        held on to a singer id while it waited save against the right person.
+        """
+        seen: set[int] = set()
+        while singer_id not in seen:
+            seen.add(singer_id)
+            rows = self.db.query(
+                "SELECT id, name, merged_into FROM singers WHERE id = ?", (singer_id,)
+            )
+            if not rows:
+                return None
+            if rows[0]["merged_into"] is None:
+                return {"id": rows[0]["id"], "name": rows[0]["name"]}
+            singer_id = rows[0]["merged_into"]
+        return None
+
     def _active_row(self, name: str) -> dict | None:
         """A live singer row (id) by name, or None when absent or a tombstone."""
         name = normalize_name(name)

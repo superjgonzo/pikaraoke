@@ -60,6 +60,13 @@ class PartnerForm(Schema):
             "description": "Path to a queued song's file; leave out for the song playing now"
         },
     )
+    playback_id = fields.String(
+        load_default=None,
+        metadata={
+            "description": "For the song playing now: its playback_id from the now-playing "
+            "data, so a request made just as the song ended can't change the next one"
+        },
+    )
     partner = fields.String(
         load_default="",
         metadata={"description": "Who sings it on mic 2; empty to make it a solo"},
@@ -189,7 +196,7 @@ def set_partner(form):
     queued one."""
     k = get_karaoke_instance()
     song = unquote(form["song"]) if form["song"] else None
-    outcome = k.set_partner(song, form["partner"])
+    outcome = k.set_partner(song, form["partner"], form["playback_id"])
     if outcome == "same_singer":
         # MSG: Error when someone tries to sing a duet with themselves.
         return jsonify({"success": False, "message": _("Pick someone else to sing with")}), 400

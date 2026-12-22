@@ -476,15 +476,15 @@ class TestSetPartner:
     def test_names_a_partner(self, client, karaoke):
         response = client.post("/api/queue/partner", data={"song": "/s/a.mp4", "partner": " Ben "})
         assert response.status_code == 200
-        karaoke.set_partner.assert_called_once_with("/s/a.mp4", "Ben")
+        karaoke.set_partner.assert_called_once_with("/s/a.mp4", "Ben", None)
 
-    def test_no_song_means_the_playing_one(self, client, karaoke):
-        client.post("/api/queue/partner", data={"partner": "Ben"})
-        karaoke.set_partner.assert_called_once_with(None, "Ben")
+    def test_the_playing_song_is_named_by_its_playback(self, client, karaoke):
+        client.post("/api/queue/partner", data={"partner": "Ben", "playback_id": "play-1"})
+        karaoke.set_partner.assert_called_once_with(None, "Ben", "play-1")
 
     def test_an_empty_partner_makes_it_a_solo(self, client, karaoke):
         client.post("/api/queue/partner", data={"song": "/s/a.mp4", "partner": ""})
-        karaoke.set_partner.assert_called_once_with("/s/a.mp4", None)
+        karaoke.set_partner.assert_called_once_with("/s/a.mp4", None, None)
 
     def test_a_name_with_html_is_refused(self, client, karaoke):
         response = client.post("/api/queue/partner", data={"song": "/s/a.mp4", "partner": "<b>"})

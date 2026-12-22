@@ -202,6 +202,11 @@ class QueueManager:
         singer = name.lower()
         return any(item["user"].lower() == singer for item in self.queue)
 
+    def has_partner(self, name: str) -> bool:
+        """Whether this name sings mic 2 on any queued song (case-insensitively)."""
+        partner = name.lower()
+        return any((item.get("partner") or "").lower() == partner for item in self.queue)
+
     def rename_singer(self, old_name: str, new_name: str) -> int:
         """Re-attribute every queued item from old_name to new_name, and count them.
 

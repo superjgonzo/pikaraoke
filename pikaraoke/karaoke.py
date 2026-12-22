@@ -621,6 +621,11 @@ class Karaoke:
             now_playing_matches = (
                 self.playback_controller.now_playing_user or ""
             ).lower() == old_name.lower()
+            # Someone who has only ever sung mic 2 in a duet still owns that:
+            # renaming them has to reach those songs too.
+            is_a_partner = (
+                self.playback_controller.now_playing_partner or ""
+            ).lower() == old_name.lower() or self.queue_manager.has_partner(old_name)
 
             # new_name is a different singer that already exists: a merge.
             if (
@@ -631,6 +636,7 @@ class Karaoke:
                 owns = (
                     old_singer is not None
                     or now_playing_matches
+                    or is_a_partner
                     or self.queue_manager.has_user(old_name)
                 )
                 # A name with data cannot climb onto another (that is the admin's
@@ -646,7 +652,7 @@ class Karaoke:
             if (self.playback_controller.now_playing_partner or "").lower() == old_name.lower():
                 self.playback_controller.now_playing_partner = new_name
             self.play_history.rename_current_performer(old_name, new_name)
-            owned = old_singer is not None or now_playing_matches or moved > 0
+            owned = old_singer is not None or now_playing_matches or is_a_partner or moved > 0
 
         if not owned:
             # Nothing moved: the device is just naming itself, stage A's behaviour.
@@ -739,12 +745,19 @@ class Karaoke:
         self.playback_controller.skip(log_action=False, reason=reason)
         return True
 
-    def set_partner(self, song_file: str | None, partner: str | None) -> str:
+    def set_partner(
+        self, song_file: str | None, partner: str | None, playback_id: str | None = None
+    ) -> str:
         """Name who sings a song with its singer, on mic 2, or None for a solo.
 
         Works on the song playing now (the score at the end then counts for
-        both of them) as well as on a queued one. song_file None means the
-        song playing now.
+        both of them) as well as on a queued one.
+
+        Args:
+            song_file: A queued song, or None for the song playing now.
+            playback_id: For the song playing now: the playback the request
+                was made for. If that song has ended and another started, the
+                request is refused rather than landing on the wrong singer.
 
         Returns:
             "set"; "not_found" if the song is neither playing nor queued; or
@@ -757,7 +770,15 @@ class Karaoke:
         # Step 1: whose song it is, playing or queued.
         with self._playback_lock:
             playing_file = self.playback_controller.now_playing_filename
-            is_playing_now = playing_file is not None and song_file in (None, playing_file)
+            if song_file is None:
+                # The playing song, as long as it is still the same playback.
+                is_playing_now = (
+                    playing_file is not None
+                    and playback_id is not None
+                    and str(self.playback_controller.playback_id) == str(playback_id)
+                )
+            else:
+                is_playing_now = song_file == playing_file
             if is_playing_now:
                 owner = self.playback_controller.now_playing_user
             else:
