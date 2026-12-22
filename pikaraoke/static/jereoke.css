@@ -1485,9 +1485,6 @@ body:has(#logo-container) #score-number-text.is-duet {
 /* 16. LEADERBOARD PAGE ---------------------------------------------------- */
 /* Tonight / All time / Songs: the joined-button pill, stretched to the
    page's width so each tab is an easy target on a phone. */
-.jk-page .leaderboard-tabs {
-  display: flex;
-}
 .jk-page .leaderboard-tabs .button {
   flex: 1;
   font-size: 14px;
@@ -1558,10 +1555,16 @@ body:has(#logo-container) #score-number-text.is-duet {
 .jk-page .song-record-score {
   color: var(--jk-amber);
 }
+/* A long name shortens with "..." rather than pushing the score off screen. */
+.jk-page .song-record-singer {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .jk-page .song-record-runners-up {
-  display: flex;
-  flex-wrap: wrap;
   gap: 4px 16px;
+  overflow-wrap: anywhere;
   margin-top: 2px;
   color: var(--jk-text-muted);
   font-size: 13px;

@@ -218,6 +218,13 @@ class TestSongRecords:
         top = scores.get_song_records()[0]["top"]
         assert [place["singer"] for place in top] == ["Ben", "Ana"]
 
+    def test_every_scored_song_is_listed_so_search_can_find_it(self, sing, scores):
+        for number in range(60):
+            sing("Ana", f"Song {number}", 70)
+        records = scores.get_song_records()
+        assert len(records) == 60
+        assert records[-1]["song"] == "Song 0"  # the oldest, still there
+
     def test_skipped_and_unjudged_songs_do_not_count(self, sing, scores):
         sing("Ana", "Jolene", 95, reason="skip")
         sing("Ben", "Jolene", None)

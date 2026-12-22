@@ -190,7 +190,7 @@ class ScoreManager:
         )
         return [dict(row) for row in rows]
 
-    def get_song_records(self, places: int = 3, limit: int = 50) -> list[dict]:
+    def get_song_records(self, places: int = 3) -> list[dict]:
         """Who has sung each song best: every scored song with its top singers.
 
         Each singer appears once per song, with their best score on it, so one
@@ -198,11 +198,12 @@ class ScoreManager:
 
         Args:
             places: How many singers to list per song.
-            limit: How many songs, most recently sung first.
 
         Returns:
-            Rows of {song, top}, where top is a list of {singer, total},
-            best first. A tie goes to whoever reached that score first.
+            Rows of {song, top}, most recently sung song first, where top is
+            a list of {singer, total}, best first. A tie goes to whoever
+            reached that score first. Every scored song is listed, so the
+            page's search can find any of them.
         """
         rows = self.db.query(
             f"""
@@ -277,10 +278,9 @@ class ScoreManager:
             JOIN songs ON songs.song = places_on_song.song
             JOIN singers AS singer ON singer.id = places_on_song.singer_id
             WHERE places_on_song.place <= ?
-              AND songs.song IN (SELECT song FROM songs ORDER BY last_sung DESC LIMIT ?)
             ORDER BY songs.last_sung DESC, songs.song, places_on_song.place
             """,
-            (places, limit),
+            (places,),
         )
 
         # One entry per song, its singers in order.

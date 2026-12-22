@@ -67,7 +67,7 @@
 {% endif %}
 
 {# One board at a time, picked here. #}
-<div class="buttons has-addons leaderboard-tabs mb-4">
+<div class="buttons has-addons leaderboard-tabs is-flex mb-4">
 	<a class="button {% if board == 'tonight' %}is-selected{% endif %}"
 		href="{{ url_for('leaderboard.leaderboard', board='tonight') }}">
 		{# MSG: Leaderboard tab: singers ranked by tonight's scores. #}
@@ -122,7 +122,7 @@
 			<span class="song-record-score ml-auto">{{ winner.total }}</span>
 		</p>
 		{% if record.top | length > 1 %}
-		<p class="song-record-runners-up">
+		<p class="song-record-runners-up is-flex is-flex-wrap-wrap">
 			{% for place in record.top[1:] %}
 			<span>{{ loop.index + 1 }}. {{ place.singer }} {{ place.total }}</span>
 			{% endfor %}
