@@ -42,6 +42,7 @@ PiKaraoke is a karaoke system for Raspberry Pi, Windows, macOS, and Linux. Web i
 ## Styling
 
 - Style with Bulma's own helper classes and modifiers in the markup; theme with Bulma CSS variables (`--bulma-*`) in `static/custom.css`
+- This fork's own look (Jereoke) lives in `static/jereoke.css`, loaded after `custom.css`. Put the fork's theme there, including its Bulma variable values, and leave `custom.css` as upstream wrote it so upstream updates merge without conflicts
 - Write bespoke CSS only where Bulma offers no equivalent
 
 ## Filename Conventions
