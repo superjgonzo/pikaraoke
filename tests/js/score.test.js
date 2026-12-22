@@ -23,13 +23,13 @@ function loadScoreJs(socket) {
     translations: {
       noScore: "Sing more",
       newPersonalBest: "New best!",
-      inKeyLabel: "In key",
-      inKeyDetail: "in {key}",
-      keyUnknown: "key unknown",
-      inTuneLabel: "In tune",
-      inTuneDetail: "off, over {notes} notes",
-      singingLabel: "Singing",
-      singingDetail: "of a {song} song",
+      rightNotesLabel: "Right notes",
+      rightNotesDetail: "used the song's notes",
+      stillLearningSong: "still learning",
+      spotOnLabel: "On pitch",
+      spotOnDetail: "notes spot on",
+      sangForLabel: "Sang for",
+      sangForDetail: "of a {song} song",
     },
   };
   const scoreReviews = { low: ["low"], mid: ["mid"], high: ["high"] };
@@ -220,27 +220,26 @@ describe("the measurements under the score", () => {
     seconds_sung: 96,
     song_seconds: 220,
     notes_held: 84,
+    notes_spot_on: 61,
     percent_in_key: 72,
-    key: "D#",
-    cents_off: 18,
   };
 
-  it("shows the key, the pitch and the singing time", () => {
+  it("shows the right notes, the notes on pitch and how long they sang", () => {
     expect(breakdownLines(measured)).toEqual([
-      { label: "In key", value: "72%", detail: "in D#" },
-      { label: "In tune", value: "18\u00a2", detail: "off, over 84 notes" },
-      { label: "Singing", value: "1:36", detail: "of a 3:40 song" },
+      { label: "Right notes", value: "72%", detail: "used the song's notes" },
+      { label: "On pitch", value: "61/84", detail: "notes spot on" },
+      { label: "Sang for", value: "1:36", detail: "of a 3:40 song" },
     ]);
   });
 
-  it("says so when the song's key is not known yet", () => {
-    const [inKey] = breakdownLines({ ...measured, percent_in_key: null, key: null });
-    expect(inKey).toMatchObject({ value: "?", detail: "key unknown" });
+  it("says so when it is still learning the song", () => {
+    const [rightNotes] = breakdownLines({ ...measured, percent_in_key: null });
+    expect(rightNotes).toMatchObject({ value: "?", detail: "still learning" });
   });
 
-  it("shows only the singing time when there was too little to judge", () => {
-    const lines = breakdownLines({ ...measured, percent_in_key: null, cents_off: null });
-    expect(lines.map((line) => line.label)).toEqual(["Singing"]);
+  it("shows only how long they sang when there was too little to judge", () => {
+    const unjudged = { ...measured, percent_in_key: null, notes_held: null, notes_spot_on: null };
+    expect(breakdownLines(unjudged).map((line) => line.label)).toEqual(["Sang for"]);
   });
 
   it("shows nothing when scoring is off", () => {

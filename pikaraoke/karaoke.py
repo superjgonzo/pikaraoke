@@ -338,6 +338,7 @@ class Karaoke:
                 self.playback_controller.now_playing_user,
                 self.playback_controller.now_playing_transpose,
             ),
+            get_song_length=lambda: self.playback_controller.now_playing_duration,
         )
 
         # Fills songs.duration as songs are played and queued (subscribes itself).

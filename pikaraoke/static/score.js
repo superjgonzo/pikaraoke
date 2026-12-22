@@ -186,8 +186,9 @@ function resolveScoreDisplay(realScore) {
 // ---- Showing the working ---------------------------------------------------
 //
 // Under the score go the measurements it came from, so it is not a mystery
-// number: how much of the singing was in the song's key, how close the notes
-// were to the right pitch, and how much of the song was sung.
+// number. They are put in plain words, for people who don't read music: how
+// much of the singing used the song's notes, how many notes hit spot on, and
+// how long the singer sang for.
 
 // 96 -> "1:36"
 function asMinutesAndSeconds(seconds) {
@@ -204,34 +205,42 @@ function breakdownLines(measured) {
   const t = PikaraokeConfig.translations;
   const lines = [];
 
-  const wasJudged = measured.cents_off !== null && measured.cents_off !== undefined;
+  // Only a judged song has notes to talk about.
+  const wasJudged = measured.notes_held !== null && measured.notes_held !== undefined;
   if (wasJudged) {
-    const keyIsKnown = measured.percent_in_key !== null;
+    // The song's notes are known once its key has been worked out, which
+    // happens in the background the first time a song is played.
+    const songIsKnown = measured.percent_in_key !== null;
     lines.push({
-      label: t.inKeyLabel,
-      value: keyIsKnown ? `${measured.percent_in_key}%` : "?",
-      detail: keyIsKnown ? t.inKeyDetail.replace("{key}", measured.key) : t.keyUnknown,
+      label: t.rightNotesLabel,
+      value: songIsKnown ? `${measured.percent_in_key}%` : "?",
+      detail: songIsKnown ? t.rightNotesDetail : t.stillLearningSong,
     });
     lines.push({
-      label: t.inTuneLabel,
-      value: `${measured.cents_off}\u00a2`,
-      detail: t.inTuneDetail.replace("{notes}", measured.notes_held),
+      label: t.spotOnLabel,
+      value: `${measured.notes_spot_on}/${measured.notes_held}`,
+      detail: t.spotOnDetail,
     });
   }
   lines.push({
-    label: t.singingLabel,
+    label: t.sangForLabel,
     value: asMinutesAndSeconds(measured.seconds_sung),
-    detail: t.singingDetail.replace("{song}", asMinutesAndSeconds(measured.song_seconds)),
+    detail: t.sangForDetail.replace("{song}", asMinutesAndSeconds(measured.song_seconds)),
   });
   return lines;
 }
 
-// Fill `container` with one score's breakdown.
-function showBreakdown(container, measured) {
+// Fill `container` with one score's breakdown. Compact puts each measurement
+// on one line, for under a duet's two scores.
+function showBreakdown(container, measured, compact = false) {
+  // Bulma's layout helpers: a column of label, number and words, or one line.
+  const layout = compact
+    ? "is-flex is-align-items-baseline"
+    : "is-flex is-flex-direction-column is-align-items-center has-text-centered";
   container.replaceChildren();
   for (const line of breakdownLines(measured)) {
     const item = document.createElement("div");
-    item.className = "score-breakdown-item";
+    item.className = `score-breakdown-item ${layout}`;
     for (const [part, text] of [["label", line.label], ["value", line.value], ["detail", line.detail]]) {
       const element = document.createElement("span");
       element.className = `score-breakdown-${part}`;
@@ -337,7 +346,7 @@ async function startScore(staticPath, realScorePromise = Promise.resolve(undefin
     shown.forEach((score, i) => {
       const underThisMic = document.createElement("div");
       underThisMic.className = "score-breakdown is-compact";
-      showBreakdown(underThisMic, score.measured);
+      showBreakdown(underThisMic, score.measured, true);
       numbers[i].parentElement.appendChild(underThisMic);
     });
   } else {

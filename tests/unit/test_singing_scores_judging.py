@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from pikaraoke.lib.singing_scores.judging import judge_pitch_track, score_recording
-from pikaraoke.lib.singing_scores.keys import detect_key, parse_key, transposed_key
+from pikaraoke.lib.singing_scores.keys import detect_key, parse_key
 from pikaraoke.lib.singing_scores.pitch import find_notes, track_pitch
 
 SR = 16000
@@ -186,23 +186,16 @@ class TestMeasurementsShownOnScreen:
     def test_in_tune_in_key_singing(self):
         result = score(melody(C_MAJOR_RUN, 60))  # 30 s of half-second notes
         assert result.share_in_key == pytest.approx(1.0)
-        assert result.key_sung_in == "C"
-        assert result.average_cents_off < 5
-        assert result.notes_held == 60
+        assert (result.notes_spot_on, result.notes_held) == (60, 60)
         assert result.recording_seconds == pytest.approx(30, abs=0.1)
 
-    def test_the_key_shown_follows_a_transpose(self):
-        result = score(melody([62, 64, 66, 67, 69, 71, 73, 74], 60), key="C", transpose=2)
-        assert result.key_sung_in == "D"
+    def test_sour_notes_are_not_spot_on(self):
+        # One note in four 45 cents sharp, nearly halfway to the next note.
+        result = score(melody(C_MAJOR_RUN, 60, cents_sharp=[0, 0, 0, 45] * 15))
+        assert (result.notes_spot_on, result.notes_held) == (45, 60)
 
-    def test_wavering_singing_measures_further_off_pitch(self):
-        steady = score(melody(C_MAJOR_RUN, 60))
-        detuned = score(melody(C_MAJOR_RUN, 60, cents_sharp=[0, 35] * 30))
-        assert detuned.average_cents_off > steady.average_cents_off + 5
-
-    @pytest.mark.parametrize(
-        "key, transpose, expected",
-        [("C", 2, "D"), ("Am", -1, "G#m"), ("B", 1, "C"), ("Eb", 0, "D#")],
-    )
-    def test_transposed_key(self, key, transpose, expected):
-        assert transposed_key(key, transpose) == expected
+    def test_notes_off_the_song_lower_the_share_in_key(self):
+        in_key = score(melody(C_MAJOR_RUN, 60))
+        half_out = score(melody([60, 61, 64, 66], 60))  # C#, F# are not in C major
+        assert half_out.share_in_key == pytest.approx(0.5, abs=0.05)
+        assert half_out.share_in_key < in_key.share_in_key

@@ -15,7 +15,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from pikaraoke.lib.singing_scores.audio import read_wav
-from pikaraoke.lib.singing_scores.keys import notes_in_key, pitch_class, transposed_key
+from pikaraoke.lib.singing_scores.keys import notes_in_key, pitch_class
 from pikaraoke.lib.singing_scores.pitch import (
     FRAME_STEP_SECONDS,
     Note,
@@ -49,6 +49,12 @@ _CENTS_OFF_WORTH_100 = 12.0
 _SHARE_SUNG_WORTH_0 = 0.0
 _SHARE_SUNG_WORTH_100 = 0.45
 
+# For the score screen: a held note counts as "spot on" when it is within this
+# many cents of a true note, a quarter of the way to the next one. That is
+# roughly where most listeners start to hear a note as off. (The score itself
+# uses the average distance, above; this is only to show people.)
+_SPOT_ON_WITHIN_CENTS = 25.0
+
 # Less singing than this is not enough to judge fairly, so there is no score.
 _MIN_SECONDS_SUNG = 15.0
 
@@ -81,12 +87,10 @@ class PerformanceScore:
     recording_seconds: float = 0.0
     # How many held notes were found in the singing.
     notes_held: int = 0
+    # How many of those were spot on (see _SPOT_ON_WITHIN_CENTS).
+    notes_spot_on: int = 0
     # The share of singing time (0 to 1) on notes in the song's key.
     share_in_key: float | None = None
-    # The key the song was sung in: its detected key, moved by any transpose.
-    key_sung_in: str | None = None
-    # How far held notes sat from a true note, on average, in cents.
-    average_cents_off: float | None = None
 
     @property
     def grade(self) -> str | None:
@@ -196,8 +200,7 @@ def judge_pitch_track(
             notes_held=len(notes),
         )
 
-    cents_off = average_cents_off(notes)
-    intonation = _scale_to_100(cents_off, _CENTS_OFF_WORTH_0, _CENTS_OFF_WORTH_100)
+    intonation = _scale_to_100(average_cents_off(notes), _CENTS_OFF_WORTH_0, _CENTS_OFF_WORTH_100)
 
     share_in_key = None
     in_key = None
@@ -214,9 +217,8 @@ def judge_pitch_track(
         channel=mic_channel,
         recording_seconds=recording_seconds,
         notes_held=len(notes),
+        notes_spot_on=count_notes_spot_on(notes),
         share_in_key=share_in_key,
-        key_sung_in=transposed_key(song_key, transpose) if song_key else None,
-        average_cents_off=cents_off,
     )
 
 
@@ -231,23 +233,21 @@ def participation_score(seconds_sung: float, recording_seconds: float) -> int:
     return _scale_to_100(share_sung, _SHARE_SUNG_WORTH_0, _SHARE_SUNG_WORTH_100)
 
 
-def intonation_score(notes: list[Note]) -> int:
-    """How close held notes sit to a true note, out of 100."""
-    return _scale_to_100(average_cents_off(notes), _CENTS_OFF_WORTH_0, _CENTS_OFF_WORTH_100)
-
-
 def average_cents_off(notes: list[Note]) -> float:
     """How far held notes sit from the nearest true note, on average, in cents
     (hundredths of a semitone). Longer notes count for more."""
+    return float(np.average(_cents_off_each_note(notes), weights=_durations(notes)))
+
+
+def count_notes_spot_on(notes: list[Note]) -> int:
+    """How many held notes were close enough to a true note to sound right."""
+    return int(np.count_nonzero(_cents_off_each_note(notes) <= _SPOT_ON_WITHIN_CENTS))
+
+
+def _cents_off_each_note(notes: list[Note]) -> np.ndarray:
+    """How far each held note sits from the nearest true note, in cents."""
     pitches = _in_singers_own_tuning(notes)
-    cents_off = np.abs(pitches - np.round(pitches)) * 100
-    return float(np.average(cents_off, weights=_durations(notes)))
-
-
-def in_key_score(notes: list[Note], song_key: str, transpose: int) -> int:
-    """How much of the singing was on notes in the song's key, out of 100."""
-    share = share_of_singing_in_key(notes, song_key, transpose)
-    return _scale_to_100(share, _IN_KEY_WORTH_0, _IN_KEY_WORTH_100)
+    return np.abs(pitches - np.round(pitches)) * 100
 
 
 def share_of_singing_in_key(notes: list[Note], song_key: str, transpose: int) -> float:

@@ -228,9 +228,35 @@ class TestScoringController:
         assert (stored["total"], stored["mic_channel"]) == (100, "left")
         assert result["second_mic"] is None
         # The measurements behind it, for the score screen to show.
-        assert result["measured"]["percent_in_key"] == 100
-        assert result["measured"]["key"] == "C"
-        assert result["measured"]["seconds_sung"] == 32
+        assert result["measured"] == {
+            "seconds_sung": 32,
+            # No song length known here, so the recording's length stands in.
+            "song_seconds": 32,
+            "notes_held": 64,
+            "notes_spot_on": 64,
+            "percent_in_key": 100,
+        }
+
+    def test_the_song_length_shown_is_the_songs_not_the_recordings(
+        self, db, scores, history, preferences, events, mic_recorder, now_playing, monkeypatch
+    ):
+        """The recording keeps going while a song is paused, so it can be longer
+        than the song. The screen gets the song's own length when known."""
+        monkeypatch.setattr(MicRecorder, "available", staticmethod(lambda: True))
+        controller = ScoringController(
+            db=db,
+            scores=scores,
+            history=history,
+            preferences=preferences,
+            events=events,
+            recorder=mic_recorder,
+            get_now_playing=lambda: (now_playing["file"], now_playing["user"], 0),
+            get_song_length=lambda: 220,
+            run_in_thread=lambda func, args: func(*args),
+            run_in_background=lambda func: None,
+        )
+        start_performance(events, history, db)
+        assert controller.finish()["measured"]["song_seconds"] == 220
 
     def test_a_duet_shows_both_mics_and_saves_mic_1(
         self, controller, events, history, db, scores, fake_pw_record

@@ -1445,11 +1445,7 @@ body:has(#logo-container) #score-breakdown {
   text-shadow: -1px 1px 4px black;
 }
 .score-breakdown-item {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
   max-width: 24vw;
-  text-align: center;
   animation: jk-fade-in 400ms ease-out both;
 }
 .score-breakdown-label {
@@ -1475,8 +1471,6 @@ body:has(#logo-container) #score-breakdown {
   text-shadow: -1px 1px 4px black;
 }
 .score-breakdown.is-compact .score-breakdown-item {
-  flex-direction: row;
-  align-items: baseline;
   gap: 0.6vw;
   max-width: none;
 }
