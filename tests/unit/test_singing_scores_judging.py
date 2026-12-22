@@ -178,3 +178,24 @@ class TestKeys:
     def test_detect_key_of_a_chord_progression(self, chords, expected):
         audio = np.concatenate([sum(tone(n, 2.0) for n in chord) for chord in chords] * 4)
         assert detect_key(audio, SR) == expected
+
+
+class TestMeasurementsShownOnScreen:
+    """The score screen shows what was measured, so these must match the singing."""
+
+    def test_in_tune_in_key_singing(self):
+        result = score(melody(C_MAJOR_RUN, 60))  # 30 s of half-second notes
+        assert result.share_in_key == pytest.approx(1.0)
+        assert (result.notes_spot_on, result.notes_held) == (60, 60)
+        assert result.recording_seconds == pytest.approx(30, abs=0.1)
+
+    def test_sour_notes_are_not_spot_on(self):
+        # One note in four 45 cents sharp, nearly halfway to the next note.
+        result = score(melody(C_MAJOR_RUN, 60, cents_sharp=[0, 0, 0, 45] * 15))
+        assert (result.notes_spot_on, result.notes_held) == (45, 60)
+
+    def test_notes_off_the_song_lower_the_share_in_key(self):
+        in_key = score(melody(C_MAJOR_RUN, 60))
+        half_out = score(melody([60, 61, 64, 66], 60))  # C#, F# are not in C major
+        assert half_out.share_in_key == pytest.approx(0.5, abs=0.05)
+        assert half_out.share_in_key < in_key.share_in_key

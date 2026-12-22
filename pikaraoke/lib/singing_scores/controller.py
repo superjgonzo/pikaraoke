@@ -67,6 +67,7 @@ class ScoringController:
         events: EventSystem,
         recorder: MicRecorder,
         get_now_playing: Callable[[], tuple[str | None, str | None, int]],
+        get_song_length: Callable[[], int | None] = lambda: None,
         run_in_thread: Callable = run_in_worker_thread,
         run_in_background: Callable = gevent.spawn,
     ) -> None:
@@ -74,6 +75,9 @@ class ScoringController:
         Args:
             get_now_playing: Returns (song file, singer, transpose in semitones)
                 for the song on screen.
+            get_song_length: Returns the playing song's length in seconds, or
+                None if not known. (The recording can be longer: it keeps going
+                while the song is paused.)
             run_in_thread: Runs number crunching off the event loop. Tests
                 replace it so everything runs in order.
             run_in_background: Starts a background task. Tests replace it too.
@@ -84,6 +88,7 @@ class ScoringController:
         self._preferences = preferences
         self._recorder = recorder
         self._get_now_playing = get_now_playing
+        self._get_song_length = get_song_length
         self._run_in_thread = run_in_thread
         self._run_in_background = run_in_background
 
@@ -143,6 +148,7 @@ class ScoringController:
         # or the next song could change what is "now playing".
         play_id = self._history.current_play_id
         song_file, singer, transpose = self._get_now_playing()
+        song_length = self._get_song_length()
 
         # Step 2: stop recording.
         recording = self._recorder.stop()
@@ -173,9 +179,11 @@ class ScoringController:
 
         # Step 5: what the score screen shows. The second mic's score is only
         # shown: nobody is known to have held that mic, so it isn't saved.
-        for_the_screen = _parts_of(score)
+        for_the_screen = _parts_of(score, song_length)
         for_the_screen["personal_best"] = is_personal_best
-        for_the_screen["second_mic"] = _parts_of(scores.second_mic) if scores.second_mic else None
+        for_the_screen["second_mic"] = (
+            _parts_of(scores.second_mic, song_length) if scores.second_mic else None
+        )
         return for_the_screen
 
     def _beats_previous_best(self, singer: str | None, play_id: int, total: int | None) -> bool:
@@ -276,12 +284,29 @@ def _has_extension(file_name: str, extension: str) -> bool:
     return os.path.splitext(file_name)[1].casefold() == extension
 
 
-def _parts_of(score: PerformanceScore) -> dict:
-    """One score's numbers, as the score screen reads them."""
+def _parts_of(score: PerformanceScore, song_length: int | None) -> dict:
+    """One score's numbers, as the score screen reads them.
+
+    Args:
+        song_length: The song's length in seconds, if known. Otherwise the
+            recording's length stands in for it.
+    """
+    was_judged = score.total is not None
     return {
         "total": score.total,
         "grade": score.grade,
         "in_key": score.in_key,
         "intonation": score.intonation,
         "participation": score.participation,
+        # What was actually heard, in terms anyone can follow, so the screen
+        # can show its working.
+        "measured": {
+            "seconds_sung": round(score.voiced_seconds),
+            "song_seconds": song_length or round(score.recording_seconds),
+            "notes_held": score.notes_held if was_judged else None,
+            "notes_spot_on": score.notes_spot_on if was_judged else None,
+            "percent_in_key": (
+                round(100 * score.share_in_key) if score.share_in_key is not None else None
+            ),
+        },
     }

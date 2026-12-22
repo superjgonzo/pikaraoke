@@ -167,6 +167,7 @@ function resolveScoreDisplay(realScore) {
       text: "--",
       applause: null,
       review: PikaraokeConfig.translations.noScore,
+      measured: realScore?.measured ?? null,
     };
   }
   const value = realScore.total;
@@ -174,7 +175,80 @@ function resolveScoreDisplay(realScore) {
   if (realScore.personal_best) {
     data.review = PikaraokeConfig.translations.newPersonalBest;
   }
-  return { value, text: String(value).padStart(2, "0"), ...data };
+  return {
+    value,
+    text: String(value).padStart(2, "0"),
+    ...data,
+    measured: realScore.measured ?? null,
+  };
+}
+
+// ---- Showing the working ---------------------------------------------------
+//
+// Under the score go the measurements it came from, so it is not a mystery
+// number. They are put in plain words, for people who don't read music: how
+// much of the singing used the song's notes, how many notes hit spot on, and
+// how long the singer sang for.
+
+// 96 -> "1:36"
+function asMinutesAndSeconds(seconds) {
+  const minutes = Math.floor(seconds / 60);
+  return `${minutes}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+// The lines to show for one score's measurements, each {label, value, detail}.
+// No measurements (scoring off) means no lines.
+function breakdownLines(measured) {
+  if (!measured) {
+    return [];
+  }
+  const t = PikaraokeConfig.translations;
+  const lines = [];
+
+  // Only a judged song has notes to talk about.
+  const wasJudged = measured.notes_held !== null && measured.notes_held !== undefined;
+  if (wasJudged) {
+    // The song's notes are known once its key has been worked out, which
+    // happens in the background the first time a song is played.
+    const songIsKnown = measured.percent_in_key !== null;
+    lines.push({
+      label: t.rightNotesLabel,
+      value: songIsKnown ? `${measured.percent_in_key}%` : "?",
+      detail: songIsKnown ? t.rightNotesDetail : t.stillLearningSong,
+    });
+    lines.push({
+      label: t.spotOnLabel,
+      value: `${measured.notes_spot_on}/${measured.notes_held}`,
+      detail: t.spotOnDetail,
+    });
+  }
+  lines.push({
+    label: t.sangForLabel,
+    value: asMinutesAndSeconds(measured.seconds_sung),
+    detail: t.sangForDetail.replace("{song}", asMinutesAndSeconds(measured.song_seconds)),
+  });
+  return lines;
+}
+
+// Fill `container` with one score's breakdown. Compact puts each measurement
+// on one line, for under a duet's two scores.
+function showBreakdown(container, measured, compact = false) {
+  // Bulma's layout helpers: a column of label, number and words, or one line.
+  const layout = compact
+    ? "is-flex is-align-items-baseline"
+    : "is-flex is-flex-direction-column is-align-items-center has-text-centered";
+  container.replaceChildren();
+  for (const line of breakdownLines(measured)) {
+    const item = document.createElement("div");
+    item.className = `score-breakdown-item ${layout}`;
+    for (const [part, text] of [["label", line.label], ["value", line.value], ["detail", line.detail]]) {
+      const element = document.createElement("span");
+      element.className = `score-breakdown-${part}`;
+      element.textContent = text;
+      item.appendChild(element);
+    }
+    container.appendChild(item);
+  }
 }
 
 // ---- Duets ------------------------------------------------------------------
@@ -265,6 +339,20 @@ async function startScore(staticPath, realScorePromise = Promise.resolve(undefin
   await wait(DRUM_ROLL_MS - REEL_LANDING_MS);
   await Promise.all(shown.map((score, i) => landReelsOn(numbers[i], score.text)));
 
+  // Show the working: under the score, or under each mic's score in a duet.
+  const breakdown = document.getElementById("score-breakdown");
+  breakdown.replaceChildren();
+  if (isDuet) {
+    shown.forEach((score, i) => {
+      const underThisMic = document.createElement("div");
+      underThisMic.className = "score-breakdown is-compact";
+      showBreakdown(underThisMic, score.measured, true);
+      numbers[i].parentElement.appendChild(underThisMic);
+    });
+  } else {
+    showBreakdown(breakdown, finalScore.measured);
+  }
+
   // In a duet, light up the winner (nobody on a tie).
   if (isDuet && shown[0].value !== shown[1].value) {
     numbers[shown.indexOf(finalScore)].parentElement.classList.add("is-higher");
@@ -274,7 +362,7 @@ async function startScore(staticPath, realScorePromise = Promise.resolve(undefin
   if (finalScore.value === null) {
     // No score: show the nudge for a few seconds, no applause.
     scoreReviewElement.text(finalScore.review);
-    await wait(3000);
+    await wait(5000);
   } else {
     await celebrateScore(
       finalScore.value,
@@ -284,5 +372,6 @@ async function startScore(staticPath, realScorePromise = Promise.resolve(undefin
     );
   }
   scoreReviewElement.text("");
+  breakdown.replaceChildren();
   scoreElement.hide();
 }

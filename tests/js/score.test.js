@@ -20,7 +20,17 @@ const SCORE_JS = path.join(
 
 function loadScoreJs(socket) {
   const PikaraokeConfig = {
-    translations: { noScore: "Sing more", newPersonalBest: "New best!" },
+    translations: {
+      noScore: "Sing more",
+      newPersonalBest: "New best!",
+      rightNotesLabel: "Right notes",
+      rightNotesDetail: "used the song's notes",
+      stillLearningSong: "still learning",
+      spotOnLabel: "On pitch",
+      spotOnDetail: "notes spot on",
+      sangForLabel: "Sang for",
+      sangForDetail: "of a {song} song",
+    },
   };
   const scoreReviews = { low: ["low"], mid: ["mid"], high: ["high"] };
   const factory = new Function(
@@ -29,7 +39,7 @@ function loadScoreJs(socket) {
     "scoreReviews",
     `${readFileSync(SCORE_JS, "utf8")}
      return { resolveScoreDisplay, requestRealScore, showSpinningReels, landReelsOn,
-              scoresToShow, higherOf, showDuetNumbers };`,
+              scoresToShow, higherOf, showDuetNumbers, breakdownLines };`,
   );
   return factory(socket, PikaraokeConfig, scoreReviews);
 }
@@ -201,5 +211,38 @@ describe("duets", () => {
     expect([...scoreNumber.querySelectorAll(".score-duet-label")].map((l) => l.textContent))
       .toEqual(["Mic 1", "Mic 2"]);
     expect(numbers[0].querySelectorAll(".is-spinning")).toHaveLength(2);
+  });
+});
+
+describe("the measurements under the score", () => {
+  const { breakdownLines } = loadScoreJs({});
+  const measured = {
+    seconds_sung: 96,
+    song_seconds: 220,
+    notes_held: 84,
+    notes_spot_on: 61,
+    percent_in_key: 72,
+  };
+
+  it("shows the right notes, the notes on pitch and how long they sang", () => {
+    expect(breakdownLines(measured)).toEqual([
+      { label: "Right notes", value: "72%", detail: "used the song's notes" },
+      { label: "On pitch", value: "61/84", detail: "notes spot on" },
+      { label: "Sang for", value: "1:36", detail: "of a 3:40 song" },
+    ]);
+  });
+
+  it("says so when it is still learning the song", () => {
+    const [rightNotes] = breakdownLines({ ...measured, percent_in_key: null });
+    expect(rightNotes).toMatchObject({ value: "?", detail: "still learning" });
+  });
+
+  it("shows only how long they sang when there was too little to judge", () => {
+    const unjudged = { ...measured, percent_in_key: null, notes_held: null, notes_spot_on: null };
+    expect(breakdownLines(unjudged).map((line) => line.label)).toEqual(["Sang for"]);
+  });
+
+  it("shows nothing when scoring is off", () => {
+    expect(breakdownLines(null)).toEqual([]);
   });
 });

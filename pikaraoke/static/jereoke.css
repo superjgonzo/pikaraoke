@@ -1426,12 +1426,67 @@ body:has(#logo-container) #score-number-text {
   line-height: 1;
 }
 body:has(#logo-container) #score-review-text {
-  top: 66vh;
+  top: 80vh;
   left: 5vw;
   width: 90vw;
-  font-size: 6vh;
+  font-size: 5vh;
   line-height: 1.2;
   text-wrap: balance;
+}
+
+/* The working under the score: three measurements side by side, each with a
+   small label, the number, and a line saying what it means. */
+body:has(#logo-container) #score-breakdown {
+  position: absolute;
+  top: 62vh;
+  left: 5vw;
+  width: 90vw;
+  gap: 6vw;
+  text-shadow: -1px 1px 4px black;
+}
+.score-breakdown-item {
+  max-width: 24vw;
+  animation: jk-fade-in 400ms ease-out both;
+}
+.score-breakdown-label {
+  color: var(--jk-text-muted);
+  font-size: 2.4vh;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.score-breakdown-value {
+  font-family: var(--jk-font-heading);
+  font-size: 5vh;
+  line-height: 1.1;
+}
+.score-breakdown-detail {
+  font-size: 2.2vh;
+  line-height: 1.3;
+}
+/* In a duet each mic's working sits under its own score, one line each. */
+.score-breakdown.is-compact {
+  margin-top: 0.08em;
+  font-size: 1rem;
+  text-shadow: -1px 1px 4px black;
+}
+.score-breakdown.is-compact .score-breakdown-item {
+  gap: 0.6vw;
+  max-width: none;
+}
+.score-breakdown.is-compact .score-breakdown-label {
+  display: none;
+}
+.score-breakdown.is-compact .score-breakdown-value {
+  font-size: 3.4vh;
+}
+.score-breakdown.is-compact .score-breakdown-detail {
+  font-size: 2.2vh;
+}
+@keyframes jk-fade-in {
+  from {
+    opacity: 0;
+  }
 }
 
 /* After a duet: two scores side by side, each under its mic's name, with
